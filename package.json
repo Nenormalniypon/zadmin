@@ -1,6 +1,6 @@
 {
   "name": "z-admin",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "Удалённый доступ к компьютеру",
   "main": "src/main/index.js",
   "author": "zkito",
