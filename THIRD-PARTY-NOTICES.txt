@@ -34,6 +34,16 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
+Steamworks API (steam_api64.dll)  Valve Corporation
+https://partner.steamgames.com/
+==============================================================================
+
+Copyright (c) Valve Corporation. All rights reserved.
+Steam, the Steam logo and Steamworks are trademarks of Valve Corporation.
+Unmodified redistributable library from the Steamworks SDK, used only for the
+optional "Steam" tunnel. Z Admin is not affiliated with or endorsed by Valve.
+
+==============================================================================
 koffi  3.3.6  (MIT)
 https://koffi.dev/
 ==============================================================================

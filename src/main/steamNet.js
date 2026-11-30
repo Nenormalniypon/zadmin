@@ -1,0 +1,506 @@
+'use strict';
+
+// Steam tunnel (test build). Same idea as Steam games that play over friends' accounts:
+// the host opens a P2P listen socket of ISteamNetworkingSockets, the operator calls
+// ConnectP2P(host SteamID). Steam finds a route (direct UDP or Valve's relays), so no
+// ports, IPs or NAT matter. Runs as AppID 480 (Steamworks test app), so both need Steam
+// running and the friends list shows "Spacewar".
+//
+// One Steam connection carries:
+//   1 = bytes of ONE local TCP connection (reliable): the normal WebSocket signaling runs
+//       through it unchanged, password check and encryption included
+//   2 = WebRTC UDP datagrams (unreliable) when the direct WebRTC path can't be found
+//   3 = the TCP side closed
+// The DLL is Valve's official steam_api64.dll (vendor/steam), called through koffi.
+
+const path = require('path');
+const net = require('net');
+const os = require('os');
+const dgram = require('dgram');
+
+const T_DATA = 1;
+const T_MEDIA = 2;
+const T_END = 3;
+
+const CB_CONN_STATUS = 1221; // SteamNetConnectionStatusChangedCallback_t
+const ST = { NONE: 0, CONNECTING: 1, FINDING_ROUTE: 2, CONNECTED: 3, CLOSED_BY_PEER: 4, PROBLEM: 5 };
+const SEND_UNRELIABLE_NONAGLE = 1;
+const SEND_RELIABLE_NONAGLE = 9;
+const CFG = { SEND_BUFFER: 9, SEND_RATE_MIN: 10, SEND_RATE_MAX: 11 };
+const IDENTITY_STEAMID = 16;
+const CHUNK = 60 * 1024;
+const MAX_PENDING_LINKS = 2;
+
+let api = null;
+let state = null; // { pipe, sockets, utils, friends, user, steamId, name }
+let log = () => {};
+
+function dllPath() {
+  return path.join(__dirname, '..', '..', 'vendor', 'steam', 'steam_api64.dll').replace(/app\.asar([\\/])/, 'app.asar.unpacked$1');
+}
+
+function lib() {
+  if (api) return api;
+  const koffi = require('koffi');
+  const d = koffi.load(dllPath());
+  const k32 = koffi.load('kernel32.dll');
+  const f = (name, ret, args) => d.func(name, ret, args);
+  api = {
+    initFlat: f('SteamAPI_InitFlat', 'int', ['void *']),
+    shutdown: f('SteamAPI_Shutdown', 'void', []),
+    isRunning: f('SteamAPI_IsSteamRunning', 'bool', []),
+    getPipe: f('SteamAPI_GetHSteamPipe', 'int32', []),
+    mdInit: f('SteamAPI_ManualDispatch_Init', 'void', []),
+    mdRun: f('SteamAPI_ManualDispatch_RunFrame', 'void', ['int32']),
+    mdNext: f('SteamAPI_ManualDispatch_GetNextCallback', 'bool', ['int32', 'void *']),
+    mdFree: f('SteamAPI_ManualDispatch_FreeLastCallback', 'void', ['int32']),
+    sockets: f('SteamAPI_SteamNetworkingSockets_SteamAPI_v012', 'uintptr_t', []),
+    utils: f('SteamAPI_SteamNetworkingUtils_SteamAPI_v004', 'uintptr_t', []),
+    friendsI: f('SteamAPI_SteamFriends_v017', 'uintptr_t', []),
+    userI: f('SteamAPI_SteamUser_v023', 'uintptr_t', []),
+    getSteamId: f('SteamAPI_ISteamUser_GetSteamID', 'uint64', ['uintptr_t']),
+    personaName: f('SteamAPI_ISteamFriends_GetPersonaName', 'str', ['uintptr_t']),
+    friendName: f('SteamAPI_ISteamFriends_GetFriendPersonaName', 'str', ['uintptr_t', 'uint64']),
+    friendCount: f('SteamAPI_ISteamFriends_GetFriendCount', 'int', ['uintptr_t', 'int']),
+    friendByIndex: f('SteamAPI_ISteamFriends_GetFriendByIndex', 'uint64', ['uintptr_t', 'int', 'int']),
+    friendGame: f('SteamAPI_ISteamFriends_GetFriendGamePlayed', 'bool', ['uintptr_t', 'uint64', 'void *']),
+    setRich: f('SteamAPI_ISteamFriends_SetRichPresence', 'bool', ['uintptr_t', 'str', 'str']),
+    friendRich: f('SteamAPI_ISteamFriends_GetFriendRichPresence', 'str', ['uintptr_t', 'uint64', 'str']),
+    initAuth: f('SteamAPI_ISteamNetworkingSockets_InitAuthentication', 'int', ['uintptr_t']),
+    authStatus: f('SteamAPI_ISteamNetworkingSockets_GetAuthenticationStatus', 'int', ['uintptr_t', 'void *']),
+    relayStatus: f('SteamAPI_ISteamNetworkingUtils_GetRelayNetworkStatus', 'int', ['uintptr_t', 'void *']),
+    relayInit: f('SteamAPI_ISteamNetworkingUtils_InitRelayNetworkAccess', 'void', ['uintptr_t']),
+    setCfgInt: f('SteamAPI_ISteamNetworkingUtils_SetGlobalConfigValueInt32', 'bool', ['uintptr_t', 'int', 'int32']),
+    snRun: f('SteamAPI_ISteamNetworkingSockets_RunCallbacks', 'void', ['uintptr_t']),
+    listenP2P: f('SteamAPI_ISteamNetworkingSockets_CreateListenSocketP2P', 'uint32', ['uintptr_t', 'int', 'int', 'void *']),
+    closeListen: f('SteamAPI_ISteamNetworkingSockets_CloseListenSocket', 'bool', ['uintptr_t', 'uint32']),
+    connectP2P: f('SteamAPI_ISteamNetworkingSockets_ConnectP2P', 'uint32', ['uintptr_t', 'void *', 'int', 'int', 'void *']),
+    accept: f('SteamAPI_ISteamNetworkingSockets_AcceptConnection', 'int', ['uintptr_t', 'uint32']),
+    closeConn: f('SteamAPI_ISteamNetworkingSockets_CloseConnection', 'bool', ['uintptr_t', 'uint32', 'int', 'str', 'bool']),
+    send: f('SteamAPI_ISteamNetworkingSockets_SendMessageToConnection', 'int', ['uintptr_t', 'uint32', 'void *', 'uint32', 'int', 'void *']),
+    recv: f('SteamAPI_ISteamNetworkingSockets_ReceiveMessagesOnConnection', 'int', ['uintptr_t', 'uint32', 'void *', 'int']),
+    release: f('SteamAPI_SteamNetworkingMessage_t_Release', 'void', ['uintptr_t']),
+    // copy native memory into our own Buffer (koffi.view over native memory kills Electron: V8 memory cage)
+    copy: k32.func('__stdcall', 'RtlMoveMemory', 'void', ['void *', 'uintptr_t', 'uintptr_t']),
+  };
+  return api;
+}
+
+const big = (v) => BigInt.asUintN(64, BigInt(v));
+function readNative(ptr, len) {
+  const b = Buffer.alloc(len);
+  if (len > 0) lib().copy(b, ptr, len);
+  return b;
+}
+const cstr = (b, off, max) => { const s = b.subarray(off, off + max); const z = s.indexOf(0); return s.subarray(0, z < 0 ? max : z).toString('utf8'); };
+
+function setLog(fn) { log = fn; }
+
+const AVAIL = { '-102': 'нельзя', '-101': 'ошибка', '-100': 'было, пропало', '-10': 'повтор', 1: 'не начато', 2: 'ждёт', 3: 'идёт', 100: 'готово' };
+
+/** Status of our Steam certificate and of Valve's network config (relays + trusted keys). */
+function netStatus() {
+  const a = lib();
+  const ab = Buffer.alloc(4 + 256);
+  const auth = a.authStatus(state.sockets, ab);
+  const rb = Buffer.alloc(16 + 256);
+  a.relayStatus(state.utils, rb);
+  return {
+    auth, authMsg: cstr(ab, 4, 256),
+    relay: rb.readInt32LE(0), config: rb.readInt32LE(8), anyRelay: rb.readInt32LE(12), relayMsg: cstr(rb, 16, 256),
+  };
+}
+
+/**
+ * Wait until Steam gave us our certificate AND the network config (it carries the keys used to check
+ * the other side's certificate). Connecting right after SteamAPI_Init failed live with
+ * "Bad cert: CA key … is not known to us"; games never hit it because they sit in a menu first.
+ */
+async function ready(timeoutMs = 25000) {
+  ensure();
+  const t0 = Date.now();
+  let last = '';
+  for (;;) {
+    const st = netStatus();
+    const line = `сертификат: ${AVAIL[st.auth] || st.auth}${st.authMsg ? ' (' + st.authMsg + ')' : ''}, конфиг сети: ${AVAIL[st.config] || st.config}, серверы Valve: ${AVAIL[st.anyRelay] || st.anyRelay}`;
+    if (line !== last) { log('steam: ' + line); last = line; }
+    if (st.auth === 100 && st.config === 100) return true;
+    if (st.auth <= -101 || Date.now() - t0 > timeoutMs) {
+      log('steam: не дождались готовности Steam, пробуем всё равно');
+      return false;
+    }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+}
+
+/** Starts the Steam API once (AppID 480). Throws a readable error. */
+function ensure(onLog) {
+  if (onLog) log = onLog;
+  if (state) return { steamId: state.steamId, name: state.name };
+  const a = lib();
+  if (!a.isRunning()) throw new Error('Steam не запущен. Запустите Steam и войдите в аккаунт');
+  process.env.SteamAppId = '480';
+  process.env.SteamGameId = '480';
+  const err = Buffer.alloc(1024);
+  const r = a.initFlat(err);
+  if (r !== 0) throw new Error('Не удалось подключиться к Steam: ' + (cstr(err, 0, 1024) || 'код ' + r));
+  a.mdInit();
+  const s = {
+    pipe: a.getPipe(),
+    sockets: a.sockets(),
+    utils: a.utils(),
+    friends: a.friendsI(),
+    user: a.userI(),
+  };
+  s.steamId = big(a.getSteamId(s.user)).toString();
+  s.name = a.personaName(s.friends) || '';
+  a.relayInit(s.utils);
+  a.initAuth(s.sockets); // our certificate from Steam; the trusted Valve keys come with the network config
+  // Steam's default send rate (256 KB/s) is far too low for a screen picture
+  a.setCfgInt(s.utils, CFG.SEND_RATE_MIN, 256 * 1024);
+  a.setCfgInt(s.utils, CFG.SEND_RATE_MAX, 8 * 1024 * 1024);
+  a.setCfgInt(s.utils, CFG.SEND_BUFFER, 4 * 1024 * 1024);
+  a.setRich(s.friends, 'zadmin', '1');
+  state = s;
+  log(`steam: вошли как ${s.name} (${s.steamId})`);
+  startPolling();
+  return { steamId: s.steamId, name: s.name };
+}
+
+// ---------------- connections ----------------
+
+const links = new Map(); // hConn -> Link
+let listen = null;       // { socket, localPort }
+let timer = null;
+let idleSince = 0;
+
+class Link {
+  constructor(conn, role) {
+    this.conn = conn;
+    this.role = role; // 'host' | 'operator'
+    this.peer = '';
+    this.tcp = null;
+    this.connected = false;
+    this.closed = false;
+    this.relay = null;
+    this.onConnected = null;
+    this.onClosed = null;
+    this.created = Date.now();
+  }
+
+  sendRaw(type, payload, flags) {
+    if (this.closed) return false;
+    const b = Buffer.allocUnsafe(1 + payload.length);
+    b[0] = type;
+    payload.copy(b, 1);
+    const r = lib().send(state.sockets, this.conn, b, b.length, flags, null);
+    return r === 1;
+  }
+
+  sendData(buf) {
+    for (let i = 0; i < buf.length; i += CHUNK) {
+      if (!this.sendRaw(T_DATA, buf.subarray(i, i + CHUNK), SEND_RELIABLE_NONAGLE)) {
+        log('steam: не удалось отправить данные (буфер полон), соединение закрыто');
+        this.close('send failed');
+        return;
+      }
+    }
+  }
+
+  attachTcp(sock) {
+    this.tcp = sock;
+    sock.setNoDelay(true);
+    sock.on('data', (d) => this.sendData(d));
+    sock.on('error', () => {});
+    sock.on('close', () => {
+      if (this.tcp !== sock) return;
+      this.tcp = null;
+      this.sendRaw(T_END, Buffer.alloc(0), SEND_RELIABLE_NONAGLE);
+      setTimeout(() => this.close('tcp closed'), 300); // let the END reach the other side
+    });
+  }
+
+  onMessage(b) {
+    const type = b[0];
+    if (type === T_DATA) { if (this.tcp) this.tcp.write(b.subarray(1)); }
+    else if (type === T_MEDIA) { if (this.relay) this.relay.fromSteam(b.subarray(1)); }
+    else if (type === T_END) { if (this.tcp) { const t = this.tcp; this.tcp = null; t.end(); } }
+  }
+
+  close(why) {
+    if (this.closed) return;
+    this.closed = true;
+    links.delete(this.conn);
+    try { lib().closeConn(state.sockets, this.conn, 0, String(why || '').slice(0, 100), true); } catch { /* gone */ }
+    if (this.tcp) { const t = this.tcp; this.tcp = null; t.destroy(); }
+    if (this.relay) { this.relay.close(); this.relay = null; }
+    log(`steam: соединение ${this.conn} закрыто (${why || '-'})`);
+    if (this.onClosed) this.onClosed(why);
+  }
+}
+
+function peerLabel(id) {
+  try {
+    const n = lib().friendName(state.friends, big(id));
+    if (n && n !== '[unknown]') return `Steam: ${n}`;
+  } catch { /* ignore */ }
+  return `Steam ID ${id}`;
+}
+
+function onStatus(b) {
+  const hConn = b.readUInt32LE(0);
+  const info = 8;
+  const idType = b.readInt32LE(info);
+  const peer = idType === IDENTITY_STEAMID ? b.readBigUInt64LE(info + 8).toString() : '';
+  const listenSock = b.readUInt32LE(info + 144);
+  const st = b.readInt32LE(info + 176);
+  const endReason = b.readInt32LE(info + 180);
+  const endDebug = cstr(b, info + 184, 128);
+  let link = links.get(hConn);
+  log(`steam: соединение ${hConn} состояние ${st}${peer ? ' от ' + peer : ''}${endReason ? ` (причина ${endReason} ${endDebug})` : ''}`);
+
+  if (st === ST.CONNECTING && !link && listen && listenSock === listen.socket) {
+    const pending = [...links.values()].filter((l) => l.role === 'host').length;
+    if (pending >= MAX_PENDING_LINKS) {
+      lib().closeConn(state.sockets, hConn, 0, 'busy', false);
+      return;
+    }
+    link = new Link(hConn, 'host');
+    link.peer = peer;
+    links.set(hConn, link);
+    const r = lib().accept(state.sockets, hConn);
+    if (r !== 1) { log('steam: AcceptConnection вернул ' + r); link.close('accept failed'); }
+    return;
+  }
+  if (!link) return;
+  if (st === ST.CONNECTED && !link.connected) {
+    link.connected = true;
+    if (!link.peer) link.peer = peer;
+    if (link.role === 'host' && listen) {
+      const sock = net.connect({ host: '127.0.0.1', port: listen.localPort });
+      link.attachTcp(sock);
+      sock.once('connect', () => { if (listen) listen.labels.set(sock.localPort, peerLabel(link.peer)); });
+    }
+    if (link.onConnected) link.onConnected();
+  } else if (st === ST.CLOSED_BY_PEER || st === ST.PROBLEM) {
+    link.close(`${st === ST.CLOSED_BY_PEER ? 'закрыто другой стороной' : 'проблема со связью'}${endDebug || endReason ? `: ${endDebug || endReason}` : ''}`);
+  }
+}
+
+const cbMsg = Buffer.alloc(24);
+const msgPtrs = Buffer.alloc(8 * 64);
+
+let tick = 0;
+function poll() {
+  if (!state) return;
+  if (!links.size && !listen && ++tick % 25) return; // idle: ~10 times a second is enough
+  const a = lib();
+  try {
+    a.mdRun(state.pipe);
+    while (a.mdNext(state.pipe, cbMsg)) {
+      const id = cbMsg.readInt32LE(4);
+      const p = Number(cbMsg.readBigUInt64LE(8));
+      const len = cbMsg.readInt32LE(16);
+      try {
+        if (id === CB_CONN_STATUS) {
+          if (len !== 712) log(`steam: неожиданный размер колбэка ${len}`);
+          onStatus(readNative(p, len));
+        }
+      } finally {
+        a.mdFree(state.pipe);
+      }
+    }
+    a.snRun(state.sockets);
+    for (const link of [...links.values()]) {
+      if (!link.connected || link.closed) continue;
+      for (;;) {
+        const n = a.recv(state.sockets, link.conn, msgPtrs, 64);
+        if (n <= 0) break;
+        for (let i = 0; i < n; i++) {
+          const m = Number(msgPtrs.readBigUInt64LE(i * 8));
+          try {
+            const head = readNative(m, 16);
+            const data = Number(head.readBigUInt64LE(0));
+            const size = head.readInt32LE(8);
+            if (size > 0 && size <= 1024 * 1024) link.onMessage(readNative(data, size));
+          } finally {
+            a.release(m);
+          }
+        }
+        if (n < 64) break;
+      }
+    }
+  } catch (err) {
+    log('steam: ошибка опроса ' + err.message);
+  }
+  if (links.size || listen) idleSince = 0;
+  else if (!idleSince) idleSince = Date.now();
+}
+
+function startPolling() {
+  if (timer) return;
+  timer = setInterval(poll, 4);
+}
+
+// ---------------- host ----------------
+
+/** Host: accept Steam connections and pipe each to the local signaling port. Returns the link for the operator. */
+async function listenOn(localPort) {
+  ensure();
+  await ready();
+  stopListening();
+  const sock = lib().listenP2P(state.sockets, 0, 0, null);
+  if (!sock) throw new Error('Steam не открыл P2P-сокет');
+  listen = { socket: sock, localPort, labels: new Map() };
+  startPolling();
+  log(`steam: ждём подключения на ${state.steamId}`);
+  return { steamId: state.steamId, name: state.name };
+}
+
+function stopListening() {
+  if (!listen) return;
+  try { lib().closeListen(state.sockets, listen.socket); } catch { /* ignore */ }
+  listen = null;
+  for (const l of [...links.values()]) if (l.role === 'host') l.close('сессия остановлена');
+}
+
+/** Name shown to the host for a signaling TCP connection that came through Steam. */
+function labelForLocalPort(port) {
+  return listen ? listen.labels.get(port) || null : null;
+}
+
+// ---------------- operator ----------------
+
+/** Operator: connect to a host's SteamID. Resolves with a 127.0.0.1 port that leads to the host's signaling. */
+async function dial(steamId) {
+  ensure();
+  await ready();
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await dialOnce(steamId);
+    } catch (err) {
+      if (attempt >= 3 || !/cert/i.test(err.message)) throw err;
+      log(`steam: ошибка сертификата, попытка ${attempt + 1} через 3 с`);
+      await new Promise((r) => setTimeout(r, 3000));
+      await ready(10000);
+    }
+  }
+}
+
+function dialOnce(steamId, { timeoutMs = 30000 } = {}) {
+  if (!/^\d{17}$/.test(steamId)) return Promise.reject(new Error('Неверный Steam ID'));
+  if (steamId === state.steamId && !process.env.ZADMIN_STEAM_SELFTEST) return Promise.reject(new Error('Это ваш собственный Steam: подключаться нужно с другого аккаунта'));
+  for (const l of [...links.values()]) if (l.role === 'operator') l.close('новое подключение');
+  const id = Buffer.alloc(136);
+  id.writeInt32LE(IDENTITY_STEAMID, 0);
+  id.writeInt32LE(8, 4);
+  id.writeBigUInt64LE(BigInt(steamId), 8);
+  const conn = lib().connectP2P(state.sockets, id, 0, 0, null);
+  if (!conn) return Promise.reject(new Error('Steam не создал соединение'));
+  const link = new Link(conn, 'operator');
+  link.peer = steamId;
+  links.set(conn, link);
+  startPolling();
+  log(`steam: подключаемся к ${steamId}…`);
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => { link.close('тайм-аут'); reject(new Error('Steam не смог соединиться с хостом за 30 секунд. У хоста должен быть запущен Z Admin в режиме Steam')); }, timeoutMs);
+    link.onClosed = (why) => { clearTimeout(t); reject(new Error('Steam: ' + why)); };
+    link.onConnected = () => {
+      clearTimeout(t);
+      link.onClosed = null;
+      const srv = net.createServer({ noDelay: true }, (sock) => {
+        srv.close();
+        if (link.closed || link.tcp) return sock.destroy();
+        link.attachTcp(sock);
+      });
+      srv.on('error', (err) => { link.close('local ' + err.message); reject(err); });
+      srv.listen(0, '127.0.0.1', () => {
+        log(`steam: соединение с ${steamId} установлено`);
+        setTimeout(() => srv.close(), 15000); // one connection only
+        resolve({ port: srv.address().port, close: () => link.close('оператор закрыл') });
+      });
+    };
+  });
+}
+
+// ---------------- WebRTC media relay ----------------
+// Chromium never sends WebRTC to 127.0.0.1, so the relay listens on this PC's LAN/VPN address and each side
+// gives its OWN WebRTC an extra remote candidate <own LAN IP>:<relay port>. Everything WebRTC sends
+// there goes through Steam to the other relay, which hands it to that side's WebRTC. ICE, DTLS and
+// SRTP stay end-to-end; Steam just carries opaque datagrams.
+
+function ownIps() {
+  const set = new Set(['127.0.0.1']);
+  let best = null;
+  for (const list of Object.values(os.networkInterfaces())) {
+    for (const a of list || []) {
+      if (a.family !== 'IPv4') continue;
+      set.add(a.address);
+      if (!a.internal && !a.address.startsWith('169.254.') && !best) best = a.address;
+    }
+  }
+  return { set, best };
+}
+
+class MediaRelay {
+  constructor(link) {
+    this.link = link;
+    this.local = null;
+    this.ips = ownIps();
+    this.sock = dgram.createSocket('udp4');
+    this.sock.on('error', (err) => log('steam relay: ' + err.message));
+    this.sock.on('message', (msg, rinfo) => {
+      if (!this.ips.set.has(rinfo.address)) return; // only this PC's own WebRTC
+      if (!this.local || this.local.port !== rinfo.port || this.local.address !== rinfo.address) {
+        if (!this.local) log(`steam relay: WebRTC найден на ${rinfo.address}:${rinfo.port}`);
+        this.local = { address: rinfo.address, port: rinfo.port };
+      }
+      this.link.sendRaw(T_MEDIA, msg, SEND_UNRELIABLE_NONAGLE);
+    });
+    // bound to the one address WebRTC is told about, so replies come FROM that address (ICE checks it)
+    this.ready = new Promise((r) => this.sock.bind(0, this.ips.best || '0.0.0.0', r));
+  }
+
+  fromSteam(buf) {
+    if (this.local) this.sock.send(buf, this.local.port, this.local.address);
+  }
+
+  close() { try { this.sock.close(); } catch { /* ignore */ } }
+}
+
+/** For the renderer: where its WebRTC should send to reach the other side through Steam, or null. */
+async function relayInfo(role) {
+  const link = [...links.values()].filter((l) => l.connected && !l.closed && (!role || l.role === role)).pop();
+  if (!link) return null;
+  if (!link.relay) {
+    link.relay = new MediaRelay(link);
+    await link.relay.ready;
+    log(`steam relay: порт ${link.relay.sock.address().port}`);
+  }
+  const ip = link.relay.ips.best;
+  if (!ip) return null;
+  return { ip, port: link.relay.sock.address().port };
+}
+
+function active() { return !!(listen || links.size); }
+
+/** ⚙ → Экспериментальное «Картинка только через Steam»: the switch is on and this is a Steam session. */
+function steamOnly(settings) {
+  return !!(settings && active() && (settings.get('lab', null) || {}).steamOnly === true);
+}
+
+/**
+ * With «только через Steam» this side neither sends nor accepts normal ICE candidates, so WebRTC
+ * can only use the Steam relay candidate (works when only ONE of the two turned it on).
+ */
+function filterSignal(data, settings) {
+  if (!data || typeof data !== 'object' || !steamOnly(settings)) return data;
+  if (data.candidate) return null;
+  if (data.sdp && typeof data.sdp.sdp === 'string') {
+    const sdp = data.sdp.sdp.split(/\r?\n/).filter((l) => !l.startsWith('a=candidate')).join('\r\n');
+    return { ...data, sdp: { ...data.sdp, sdp } };
+  }
+  return data;
+}
+
+module.exports = { steamOnly, filterSignal, setLog, ready, ensure, listenOn, stopListening, labelForLocalPort, dial, relayInfo, active, peerLabel };

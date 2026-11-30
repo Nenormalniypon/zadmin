@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'" />
+  <title>Z Admin: рисование</title>
+  <link rel="stylesheet" href="overlay.css" />
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <div id="bar" class="bar hidden" role="toolbar" aria-label="Рисование">
+    <div class="group" id="tools"></div>
+    <span class="sep"></span>
+    <div class="group colors" id="colors"></div>
+    <label class="custom" title="Любой цвет"><input type="color" id="color" value="#2ea8ff" /><span class="ico" data-ico="palette"></span></label>
+    <span class="sep"></span>
+    <div class="size" title="Толщина"><span class="dot" id="dot"></span><input type="range" id="size" min="1" max="24" step="1" value="5" /></div>
+    <button class="ibtn" id="fill" title="Заливка для прямоугольника и эллипса"><span class="ico" data-ico="fill"></span></button>
+    <span class="sep"></span>
+    <button class="ibtn" id="undo" title="Отменить (Ctrl+Z)"><span class="ico" data-ico="undo"></span></button>
+    <button class="ibtn" id="clear" title="Стереть всё"><span class="ico" data-ico="clear"></span></button>
+    <button class="ibtn primary" id="done" title="Готово (Esc)"><span class="ico" data-ico="check"></span></button>
+  </div>
+  <script src="ink.js"></script>
+  <script src="pen.js"></script>
+  <script src="overlay.js"></script>
+</body>
+</html>

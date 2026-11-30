@@ -1,0 +1,80 @@
+{
+  "name": "z-admin",
+  "version": "0.7.0",
+  "description": "Удалённый доступ к компьютеру",
+  "main": "src/main/index.js",
+  "author": "zkito",
+  "license": "GPL-3.0-or-later",
+  "private": true,
+  "scripts": {
+    "build:renderer": "node scripts/build-renderer.js",
+    "build:icon": "electron scripts/make-icon.js",
+    "prestart": "node scripts/steam-api.js && npm run build:renderer",
+    "start": "electron .",
+    "dist": "node scripts/steam-api.js && node scripts/build-renderer.js --minify && electron-builder --win nsis && node scripts/check-package.js"
+  },
+  "dependencies": {
+    "koffi": "^3.3.6",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@m3e/web": "^2.11.1",
+    "electron": "^45.2.3",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "material-symbols": "^0.48.3",
+    "steamworks.js": "0.4.0"
+  },
+  "build": {
+    "appId": "dev.zkito.zadmin",
+    "productName": "Z Admin",
+    "copyright": "© 2026 zkito",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "!src/renderer/dist/*.map",
+      "assets/icon.ico",
+      "assets/icon.png",
+      "package.json",
+      "NOTICE.txt",
+      "LICENSE",
+      "THIRD-PARTY-NOTICES.txt",
+      "!**/node_modules/@koromix/**/*.lib",
+      "!**/*.md",
+      "vendor/steam/steam_api64.dll"
+    ],
+    "asar": true,
+    "asarUnpack": [
+      "**/node_modules/@koromix/**/*.node",
+      "vendor/steam/*.dll"
+    ],
+    "compression": "maximum",
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icon.ico",
+      "signAndEditExecutable": true
+    },
+    "nsis": {
+      "script": "build/zadmin-launcher.nsi",
+      "artifactName": "ZAdmin-Portable-${version}.exe",
+      "differentialPackage": false,
+      "oneClick": true,
+      "perMachine": false
+    },
+    "electronLanguages": [
+      "ru",
+      "en-US"
+    ],
+    "artifactBuildStarted": "scripts/launcher-files.js"
+  }
+}

@@ -1,0 +1,22 @@
+Z Admin
+Copyright (C) 2026 zkito
+
+Z Admin is free software: you can redistribute it and/or modify it under the terms
+of the GNU General Public License as published by the Free Software Foundation,
+either version 3 of the License, or (at your option) any later version.
+
+Z Admin is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
+without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR
+PURPOSE. See the GNU General Public License (file LICENSE) for more details.
+
+Additional permission under GNU GPL version 3 section 7:
+If you modify this Program, or any covered work, by linking or combining it with
+the Steamworks API library (steam_api64.dll) by Valve Corporation, containing parts
+covered by the terms of the Steamworks SDK license, the licensors of this Program
+grant you additional permission to convey the resulting work.
+
+Z Admin - свободная программа: её можно распространять и изменять на условиях
+GNU General Public License версии 3 или (по вашему выбору) любой более поздней версии.
+Она распространяется БЕЗ КАКИХ-ЛИБО ГАРАНТИЙ. Полный текст лицензии в файле LICENSE.
+Дополнительное разрешение (раздел 7 GPLv3): программу можно распространять вместе
+с библиотекой Steamworks API (steam_api64.dll) компании Valve.

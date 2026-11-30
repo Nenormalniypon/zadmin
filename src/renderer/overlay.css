@@ -1,0 +1,54 @@
+html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; }
+body.pen { cursor: crosshair; }
+body.pen.erasing { cursor: cell; }
+body.pen.typing { cursor: text; }
+canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
+.hidden { display: none !important; }
+
+/* M3 Expressive-like floating toolbar (plain CSS: the overlay has no component library) */
+.bar {
+  position: fixed; top: 76px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 24px); flex-wrap: wrap; justify-content: center;
+  display: flex; align-items: center; gap: 4px; padding: 6px 8px; border-radius: 28px;
+  background: rgba(43, 36, 52, .96); color: #ece0f2; font: 500 13px "Segoe UI", sans-serif;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, .4); cursor: default; user-select: none;
+  animation: bar-in .3s cubic-bezier(.34, 1.56, .64, 1);
+}
+@keyframes bar-in { from { opacity: 0; transform: translate(-50%, -12px) scale(.92); } }
+.group { display: flex; align-items: center; gap: 2px; }
+.sep { width: 1px; height: 28px; background: rgba(255, 255, 255, .16); margin: 0 4px; }
+.ibtn {
+  width: 40px; height: 40px; display: grid; place-items: center; border: 0; padding: 0; cursor: pointer;
+  border-radius: 20px; background: transparent; color: inherit;
+  transition: border-radius .25s cubic-bezier(.34, 1.56, .64, 1), background .2s;
+}
+.ibtn:hover { background: rgba(255, 255, 255, .1); }
+.ibtn.on { background: #d0bcff; color: #381e72; border-radius: 12px; }
+.ibtn.primary { background: #d0bcff; color: #381e72; }
+.ibtn svg, .custom svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.colors { gap: 4px; }
+.swatch {
+  width: 22px; height: 22px; border: 0; padding: 0; border-radius: 50%; cursor: pointer;
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .25); transition: transform .2s cubic-bezier(.34, 1.56, .64, 1), border-radius .2s;
+}
+.swatch:hover { transform: scale(1.15); }
+.swatch.on { border-radius: 7px; transform: scale(1.18); box-shadow: 0 0 0 2px rgba(43, 36, 52, 1), 0 0 0 4px #d0bcff; }
+.custom { position: relative; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 18px; cursor: pointer; }
+.custom:hover { background: rgba(255, 255, 255, .1); }
+.custom input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.size { display: flex; align-items: center; gap: 8px; width: 140px; }
+.size input { flex: 1; accent-color: #d0bcff; }
+.dot { flex: none; width: 24px; height: 24px; display: grid; place-items: center; }
+.dot::after { content: ''; width: var(--d, 6px); height: var(--d, 6px); border-radius: 50%; background: var(--c, #2ea8ff); }
+
+/* the operator's pointer */
+.point { position: fixed; width: 0; height: 0; pointer-events: none; z-index: 5; }
+.point::before { content: ''; position: absolute; left: -7px; top: -7px; width: 14px; height: 14px; border-radius: 50%; background: #ff3b6b; box-shadow: 0 0 0 3px #fff; animation: pt-dot 1.6s ease-out forwards; }
+.point i { position: absolute; left: -40px; top: -40px; width: 80px; height: 80px; border-radius: 50%; border: 4px solid #ff3b6b; box-shadow: 0 0 0 2px rgba(255, 255, 255, .8); animation: pt-ring 1.1s cubic-bezier(.2, .7, .3, 1) forwards; }
+.point i + i { animation-delay: .25s; opacity: 0; }
+@keyframes pt-ring { from { transform: scale(.15); opacity: 1; } to { transform: scale(1.6); opacity: 0; } }
+@keyframes pt-dot { 0% { transform: scale(0); } 15% { transform: scale(1.3); } 25% { transform: scale(1); } 80% { opacity: 1; } 100% { opacity: 0; } }
+
+/* the operator's blue cursor */
+body.ghost canvas, body.ghost .bar { display: none; }
+.ghost-cursor { position: fixed; left: 0; top: 0; width: 36px; height: 36px; overflow: visible; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .45)); }
+.ghost-cursor path { fill: #1a73e8; stroke: #fff; stroke-width: 1.8; stroke-linejoin: round; }

@@ -1,0 +1,883 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none';" />
+  <title>Z Admin</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="xp.css" />
+  <link rel="stylesheet" href="dist/xp-icons.css" />
+  <link rel="stylesheet" href="xp-controls.css" />
+</head>
+<body>
+<m3e-theme id="theme" color="#6750A4" scheme="auto" variant="tonal-spot" motion="expressive">
+  <div id="appBg" class="app-bg"></div>
+  <!-- own title bar (the window has no system frame): classic layout, M3 colours and motion -->
+  <header id="titleBar" class="titlebar">
+    <span class="tb-app-logo" id="titleLogo" aria-hidden="true"></span>
+    <span class="tb-app-title" id="titleText">Z Admin</span>
+    <span class="tb-drag"></span>
+    <div id="winCtl" class="win-ctl" role="group" aria-label="Окно">
+      <button type="button" id="winMin" class="wc" title="Свернуть" aria-label="Свернуть"><m3e-icon name="remove"></m3e-icon></button>
+      <button type="button" id="winMax" class="wc" title="Развернуть" aria-label="Развернуть"><m3e-icon name="crop_square"></m3e-icon></button>
+      <button type="button" id="winClose" class="wc close" title="Закрыть" aria-label="Закрыть"><m3e-icon name="close"></m3e-icon></button>
+    </div>
+  </header>
+  <div class="app-shell">
+
+    <!-- ===================== top bar ===================== -->
+    <header class="topbar">
+      <span class="id-chip" title="Постоянный ID этого компьютера">
+        <m3e-icon name="badge"></m3e-icon>Ваш ID <b id="myId">···</b>
+      </span>
+      <span class="spacer"></span>
+      <m3e-icon-button id="btnTheme" title="Оформление: стиль, обои, цвета"><m3e-icon name="palette"></m3e-icon></m3e-icon-button>
+      <span class="dot-wrap"><m3e-icon-button id="btnAppSettings" title="Доверенные операторы и сведения"><m3e-icon name="settings"></m3e-icon></m3e-icon-button><span id="updDot" class="upd-dot hidden"></span></span>
+    </header>
+
+    <!-- ===================== home: both roles side by side ===================== -->
+    <main id="home" class="home">
+
+      <!-- ---------- HOST / client ---------- -->
+      <m3e-card class="pane" variant="filled">
+        <div slot="header" class="pane-head">
+          <span class="badge host" data-morph="9-sided-cookie|sunny"><m3e-shape name="9-sided-cookie"></m3e-shape><m3e-icon name="screen_share"></m3e-icon></span>
+          <div>
+            <div class="pane-title">Клиент · ожидание сеанса</div>
+            <div class="pane-sub">Дать доступ к этому компьютеру</div>
+          </div>
+        </div>
+        <div slot="content" class="pane-body">
+
+          <!-- compact main screen only (⚙ → Оформление → Главный экран): ID, password and link at a glance -->
+          <div id="hostCompact" class="host-compact">
+            <div class="hc-pill hc-id"><m3e-icon name="badge"></m3e-icon><span class="hc-label">Ваш ID</span><b id="hcId">···</b></div>
+            <div class="hc-pill hc-pw"><m3e-icon name="enhanced_encryption"></m3e-icon><span class="hc-label">Пароль</span><b id="hcPw">—</b></div>
+            <div class="hc-pill hc-link"><m3e-icon name="link"></m3e-icon><span class="hc-label">Ссылка</span><b id="hcLink">нажмите «Запустить»</b></div>
+            <div class="hc-buttons">
+              <m3e-button id="hcStart" variant="filled"><m3e-icon slot="icon" name="play_arrow"></m3e-icon>Запустить</m3e-button>
+              <m3e-button id="hcStop" variant="outlined"><m3e-icon slot="icon" name="stop"></m3e-icon>Остановить</m3e-button>
+              <m3e-icon-button id="hcCopy" title="Копировать ссылку и пароль"><m3e-icon name="content_copy"></m3e-icon></m3e-icon-button>
+            </div>
+          </div>
+          <div id="hostIdle" class="state">
+            <p class="muted">Нажмите «Запустить», чтобы получить ссылку и пароль. Отправьте их тому, кто будет подключаться.</p>
+            <m3e-button id="btnHostStart" variant="filled" size="medium" shape="rounded">
+              <m3e-icon slot="icon" name="play_arrow"></m3e-icon>Запустить
+            </m3e-button>
+          </div>
+
+          <div id="hostStarting" class="state hidden">
+            <div class="loading-row">
+              <m3e-loading-indicator variant="contained"></m3e-loading-indicator>
+              <div>
+                <div id="hostStage" class="stage-text">Подготовка…</div>
+                <div class="muted small">Это займёт несколько секунд</div>
+              </div>
+            </div>
+            <m3e-linear-progress-indicator id="hostDownload" class="hidden" variant="wavy" value="0"></m3e-linear-progress-indicator>
+            <m3e-button id="btnHostCancel" variant="text">Отмена</m3e-button>
+          </div>
+
+          <div id="hostReady" class="state hidden">
+            <div class="secret">
+              <span class="secret-label">Ссылка</span>
+              <code id="hostLink" class="secret-value link"></code>
+              <m3e-icon-button id="btnCopyLink" title="Копировать ссылку"><m3e-icon name="content_copy"></m3e-icon></m3e-icon-button>
+            </div>
+            <div class="secret">
+              <span class="secret-label">Пароль</span>
+              <code id="hostPassword" class="secret-value password"></code>
+              <m3e-icon-button id="btnCopyPassword" title="Копировать пароль"><m3e-icon name="content_copy"></m3e-icon></m3e-icon-button>
+            </div>
+            <div class="row">
+              <m3e-button id="btnCopyAll" variant="tonal"><m3e-icon slot="icon" name="share"></m3e-icon>Копировать ссылку и пароль</m3e-button>
+              <m3e-button id="btnHostStop" variant="outlined"><m3e-icon slot="icon" name="stop"></m3e-icon>Остановить</m3e-button>
+            </div>
+            <div class="waiting">
+              <m3e-circular-progress-indicator id="hostCountdown" variant="wavy" value="100"></m3e-circular-progress-indicator>
+              <div>
+                <div id="hostWaitTitle">Ожидание оператора</div>
+                <div class="muted small">Ссылка одноразовая, сгорит через <b id="hostCountdownText">15:00</b></div>
+              </div>
+            </div>
+          </div>
+
+          <div id="hostActive" class="state hidden">
+            <div class="active-head">
+              <span class="badge live spin" data-pulse="sunny|soft-burst"><m3e-shape name="sunny"></m3e-shape><m3e-icon name="cast_connected"></m3e-icon></span>
+              <div>
+                <div class="stage-text">Оператор ID <b id="hostOpId"></b> подключён</div>
+                <div class="muted small">IP: <span id="hostOpIp"></span></div>
+              </div>
+            </div>
+            <div id="hostGrants" class="chips"></div>
+            <div class="row">
+              <m3e-icon-button id="btnHostMic" class="hidden" toggle title="Мой микрофон: вкл/выкл">
+                <m3e-icon name="mic"></m3e-icon><m3e-icon slot="selected" name="mic_off"></m3e-icon>
+              </m3e-icon-button>
+              <m3e-icon-button id="btnHostPeerMic" class="hidden" toggle title="Микрофон оператора: слышать/не слышать">
+                <m3e-icon name="record_voice_over"></m3e-icon><m3e-icon slot="selected" name="voice_over_off"></m3e-icon>
+              </m3e-icon-button>
+              <m3e-icon-button id="btnHostPen" class="hidden" toggle title="Рисовать на экране (оператор разрешил)">
+                <m3e-icon name="draw"></m3e-icon><m3e-icon slot="selected" name="draw" filled></m3e-icon>
+              </m3e-icon-button>
+              <span class="spacer"></span>
+              <m3e-button id="btnHostChat" variant="tonal"><m3e-icon slot="icon" name="chat"></m3e-icon>Чат<span id="hostChatBadge" class="count hidden">0</span></m3e-button>
+              <m3e-button id="btnHostEnd" variant="filled" class="danger"><m3e-icon slot="icon" name="call_end"></m3e-icon>Завершить сеанс</m3e-button>
+            </div>
+            <div id="hostVoiceVol" class="vol-row hidden">
+              <m3e-icon name="record_voice_over"></m3e-icon>
+              <span class="small">Громкость оператора</span>
+              <m3e-slider id="hostVoiceVolume" min="0" max="100" step="5"><m3e-slider-thumb value="100"></m3e-slider-thumb></m3e-slider>
+            </div>
+            <m3e-button id="btnHostSas" variant="text" size="extra-small"><m3e-icon slot="icon" name="verified_user"></m3e-icon>Код сверки</m3e-button>
+            <p class="muted small">Пока идёт сеанс, вверху экрана висит красная плашка. Завершить в любой момент: <b>Ctrl+Alt+Shift+X</b>.</p>
+          </div>
+
+          <details class="log">
+            <summary>Журнал</summary>
+            <pre id="hostLog"></pre>
+          </details>
+        </div>
+      </m3e-card>
+
+      <!-- ---------- OPERATOR ---------- -->
+      <m3e-card class="pane" variant="filled">
+        <div slot="header" class="pane-head">
+          <span class="badge op" data-morph="4-sided-cookie|flower"><m3e-shape name="4-sided-cookie"></m3e-shape><m3e-icon name="settings_remote"></m3e-icon></span>
+          <div>
+            <div class="pane-title">Оператор · создание сеанса</div>
+            <div class="pane-sub">Подключиться к другому компьютеру</div>
+          </div>
+        </div>
+        <div slot="content" class="pane-body">
+          <div id="clipOffer" class="clip-offer hidden">
+            <m3e-icon name="content_paste_go"></m3e-icon>
+            <div class="co-text"><b id="clipOfferTitle">В буфере ссылка Z Admin</b><small id="clipOfferLink"></small></div>
+            <m3e-button id="clipOfferUse" variant="filled">Вставить</m3e-button>
+            <m3e-icon-button id="clipOfferNo" title="Не надо"><m3e-icon name="close"></m3e-icon></m3e-icon-button>
+          </div>
+          <m3e-form-field>
+            <label slot="label" for="opLink">Ссылка</label>
+            <input id="opLink" type="text" autocomplete="off" spellcheck="false" placeholder="https://xxxx.trycloudflare.com/s/…" />
+          </m3e-form-field>
+          <m3e-form-field class="op-form">
+            <label slot="label" for="opPassword">Пароль</label>
+            <input id="opPassword" type="text" autocomplete="off" spellcheck="false" placeholder="ABCD-EFGH-JKLM" />
+          </m3e-form-field>
+          <m3e-form-field class="op-form">
+            <label slot="label" for="opPreset">Качество</label>
+            <m3e-select id="opPreset">
+              <m3e-option value="game">Игры, 60 FPS</m3e-option>
+              <m3e-option value="desktop" selected>Рабочий стол</m3e-option>
+              <m3e-option value="slow">Медленная сеть (до 1 Мбит/с)</m3e-option>
+            </m3e-select>
+          </m3e-form-field>
+          <label class="check op-form"><m3e-checkbox id="opViewOnly"></m3e-checkbox>Только просмотр</label>
+          <div class="row op-form">
+            <m3e-button id="btnConnect" variant="filled" size="medium"><m3e-icon slot="icon" name="link"></m3e-icon>Подключиться</m3e-button>
+            <m3e-loading-indicator id="opLoading" class="hidden"></m3e-loading-indicator>
+            <m3e-button id="btnOpCancel" variant="text" class="hidden">Отмена</m3e-button>
+          </div>
+          <p id="opStatus" class="status"></p>
+        </div>
+      </m3e-card>
+    </main>
+    <!-- compact main screen: a status bar under the two panes -->
+    <footer id="statusBar" class="status-bar">Готово</footer>
+
+    <!-- ===================== operator: remote session ===================== -->
+    <section id="session" class="session hidden">
+      <div class="toolbar" id="sessionToolbar">
+        <span class="tb-group" data-g="session">
+          <span class="tb-items">
+          <m3e-icon-button width="narrow" id="tb1" title="1 · Настройки сеанса (права, экран, сведения)"><m3e-icon name="tune"></m3e-icon></m3e-icon-button>
+          <m3e-icon-button width="narrow" id="tb2" title="2 · Кодировщик (качество и скорость)"><m3e-icon name="speed"></m3e-icon></m3e-icon-button>
+          <m3e-icon-button width="narrow" id="tb3" title="3 · Менеджер файлов"><m3e-icon name="folder_open"></m3e-icon></m3e-icon-button>
+          </span>
+          <button class="tb-fold" type="button" title="Свернуть: Сеанс" aria-label="Свернуть: Сеанс"><m3e-icon name="chevron_left"></m3e-icon></button>
+        </span>
+        <span class="tb-group" data-g="view">
+          <span class="tb-items">
+          <m3e-icon-button width="narrow" id="tb4" toggle title="4 · Не слышать звук удалённого компьютера">
+            <m3e-icon name="volume_up"></m3e-icon><m3e-icon slot="selected" name="volume_off"></m3e-icon>
+          </m3e-icon-button>
+          <span class="split">
+            <m3e-icon-button width="narrow" id="tb5" toggle title="5 · Не показывать мне экран удалённого компьютера">
+              <m3e-icon name="desktop_windows"></m3e-icon><m3e-icon slot="selected" name="desktop_access_disabled"></m3e-icon>
+            </m3e-icon-button>
+            <m3e-icon-button id="tb5menu" width="narrow" title="Выбрать монитор">
+              <m3e-menu-trigger for="monitorMenu"><m3e-icon name="arrow_drop_down"></m3e-icon></m3e-menu-trigger>
+            </m3e-icon-button>
+          </span>
+          <m3e-icon-button width="narrow" id="tb6" title="6 · Полноэкранный режим. Выйти: Shift+Esc"><m3e-icon name="fullscreen"></m3e-icon></m3e-icon-button>
+          <m3e-icon-button width="narrow" id="tbSys" title="Сведения о ПК пользователя и его процессы"><m3e-icon name="monitor_heart"></m3e-icon></m3e-icon-button>
+          <m3e-icon-button width="narrow" id="tbKeys" title="Сочетания клавиш: Win + D, Win + E, Alt + Tab… (в полноэкранном режиме Win работает и с клавиатуры)">
+            <m3e-menu-trigger for="keysMenu"><m3e-icon name="keyboard_command_key"></m3e-icon></m3e-menu-trigger>
+          </m3e-icon-button>
+          <m3e-icon-button width="narrow" id="tbShot" title="Снимок экрана пользователя в мой буфер обмена"><m3e-icon name="screenshot_monitor"></m3e-icon></m3e-icon-button>
+          <m3e-icon-button width="narrow" id="tbZoom" toggle title="Масштаб: колесо приближает, перетаскивание двигает. Пока включено, мышь не управляет ПК пользователя">
+            <m3e-icon name="zoom_in"></m3e-icon><m3e-icon slot="selected" name="zoom_in" filled></m3e-icon>
+          </m3e-icon-button>
+          <m3e-icon-button width="narrow" id="tbPip" toggle title="Компактное окно поверх всех окон">
+            <m3e-icon name="picture_in_picture_alt"></m3e-icon><m3e-icon slot="selected" name="close_fullscreen"></m3e-icon>
+          </m3e-icon-button>
+          </span>
+          <button class="tb-fold" type="button" title="Свернуть: Экран" aria-label="Свернуть: Экран"><m3e-icon name="chevron_left"></m3e-icon></button>
+        </span>
+        <span class="tb-group" data-g="control">
+          <span class="tb-items">
+          <m3e-icon-button width="narrow" id="tbMouse" toggle selected title="Управление мышью (вкл/выкл)">
+            <m3e-icon name="arrow_selector_tool"></m3e-icon><m3e-icon slot="selected" name="arrow_selector_tool" filled></m3e-icon>
+          </m3e-icon-button>
+          <m3e-icon-button width="narrow" id="tbGame" toggle title="Игровой режим: захват мыши и полный экран. Выйти: Shift+Esc">
+            <m3e-icon name="sports_esports"></m3e-icon><m3e-icon slot="selected" name="sports_esports" filled></m3e-icon>
+          </m3e-icon-button>
+          <m3e-icon-button width="narrow" id="tbMic" toggle class="hidden" title="Мой микрофон: вкл/выкл">
+            <m3e-icon name="mic"></m3e-icon><m3e-icon slot="selected" name="mic_off"></m3e-icon>
+          </m3e-icon-button>
+          <m3e-icon-button width="narrow" id="tbPeerMic" toggle class="hidden" title="Микрофон пользователя: слышать/не слышать">
+            <m3e-icon name="record_voice_over"></m3e-icon><m3e-icon slot="selected" name="voice_over_off"></m3e-icon>
+          </m3e-icon-button>
+          <m3e-icon-button width="narrow" id="tbVolume" title="Громкость: звук компьютера и голос"><m3e-icon name="graphic_eq"></m3e-icon></m3e-icon-button>
+          </span>
+          <button class="tb-fold" type="button" title="Свернуть: Управление и звук" aria-label="Свернуть: Управление и звук"><m3e-icon name="chevron_left"></m3e-icon></button>
+        </span>
+        <span class="tb-group" data-g="draw">
+          <span class="tb-items">
+          <m3e-icon-button width="narrow" id="tbDraw" toggle title="Рисовать на экране пользователя">
+            <m3e-icon name="draw"></m3e-icon><m3e-icon slot="selected" name="draw" filled></m3e-icon>
+          </m3e-icon-button>
+          <m3e-icon-button width="narrow" id="tbGhost" toggle title="Мой курсор: у пользователя на экране синяя стрелка ездит за вашей мышью, его курсор остаётся у него. Щелчок ставит круг указки">
+            <m3e-icon name="near_me"></m3e-icon><m3e-icon slot="selected" name="near_me" filled></m3e-icon>
+          </m3e-icon-button>
+          <m3e-icon-button width="narrow" id="tbPoint" toggle title="Указка: щёлкните по экрану, и у пользователя в этом месте появится круг">
+            <m3e-icon name="ads_click"></m3e-icon><m3e-icon slot="selected" name="ads_click" filled></m3e-icon>
+          </m3e-icon-button>
+          </span>
+          <button class="tb-fold" type="button" title="Свернуть: Рисование и указка" aria-label="Свернуть: Рисование и указка"><m3e-icon name="chevron_left"></m3e-icon></button>
+        </span>
+        <span class="spacer"></span>
+        <span class="q-dot" id="tbQuality" title="Качество связи"></span>
+        <span class="tb-ping" id="tbPing" title="Пинг до компьютера пользователя"></span>
+        <span class="tb-info" id="tbInfo">Подключение…</span>
+        <m3e-icon-button id="tbRequest" title="Запросить дополнительные права"><m3e-icon name="add_moderator"></m3e-icon></m3e-icon-button>
+        <m3e-button id="tbChat" variant="tonal" title="Чат"><m3e-icon slot="icon" name="chat"></m3e-icon><span class="tb-label">Чат</span><span id="opChatBadge" class="count hidden">0</span></m3e-button>
+        <m3e-button id="tbEnd" variant="filled" class="danger" title="Завершить сеанс"><m3e-icon slot="icon" name="call_end"></m3e-icon><span class="tb-label">Завершить</span></m3e-button>
+      </div>
+      <div class="stage" id="stage">
+        <video id="remoteVideo" autoplay playsinline muted></video>
+        <button id="zoomChip" class="zoom-chip hidden" type="button" title="Сбросить масштаб"><m3e-icon name="zoom_out_map"></m3e-icon><span id="zoomChipText">100%</span></button>
+        <button id="pipBack" class="pip-back" type="button" title="Обычный вид"><m3e-icon name="open_in_full"></m3e-icon><span>Обычный вид</span></button>
+        <div id="stageOverlay" class="stage-overlay">
+          <m3e-loading-indicator variant="contained"></m3e-loading-indicator>
+          <span id="stageOverlayText">Устанавливаем прямое соединение…</span>
+        </div>
+        <div id="dropZone" class="drop-zone hidden">
+          <span class="badge drop-badge"><m3e-shape name="puffy"></m3e-shape><m3e-icon name="upload_file"></m3e-icon></span>
+          <b>Отпустите, чтобы отправить на рабочий стол удалённого ПК</b>
+        </div>
+        <div id="uploadCard" class="upload-card hidden">
+          <m3e-icon name="upload"></m3e-icon>
+          <div class="upload-text"><span id="uploadName">Отправка…</span><m3e-linear-progress-indicator id="uploadBar" variant="wavy" value="0"></m3e-linear-progress-indicator></div>
+        </div>
+        <!-- drawing tools (M3 Expressive floating toolbar), shown while the pen is on -->
+        <div id="drawBar" class="draw-bar hidden" role="toolbar" aria-label="Рисование">
+          <div class="db-group" id="dbTools">
+            <m3e-icon-button toggle data-tool="pen" title="Ручка (P)"><m3e-icon name="edit"></m3e-icon></m3e-icon-button>
+            <m3e-icon-button toggle data-tool="marker" title="Маркер (M)"><m3e-icon name="ink_highlighter"></m3e-icon></m3e-icon-button>
+            <m3e-icon-button toggle data-tool="line" title="Линия (L), Shift: под углом 45°"><m3e-icon name="pen_size_2"></m3e-icon></m3e-icon-button>
+            <m3e-icon-button toggle data-tool="arrow" title="Стрелка (A)"><m3e-icon name="north_east"></m3e-icon></m3e-icon-button>
+            <m3e-icon-button toggle data-tool="rect" title="Прямоугольник (R), Shift: квадрат"><m3e-icon name="rectangle"></m3e-icon></m3e-icon-button>
+            <m3e-icon-button toggle data-tool="ellipse" title="Эллипс (O), Shift: круг"><m3e-icon name="circle"></m3e-icon></m3e-icon-button>
+            <m3e-icon-button toggle data-tool="text" title="Текст (T): щёлкните, напишите, Enter"><m3e-icon name="text_fields"></m3e-icon></m3e-icon-button>
+            <m3e-icon-button toggle data-tool="eraser" title="Ластик (E): стирает фигуру или текст под мышью"><m3e-icon name="ink_eraser"></m3e-icon></m3e-icon-button>
+          </div>
+          <span class="db-sep"></span>
+          <div class="db-group db-colors" id="dbColors"></div>
+          <label class="db-custom" title="Любой цвет"><input type="color" id="dbColor" value="#ff3b6b" /><m3e-icon name="palette"></m3e-icon></label>
+          <span class="db-sep"></span>
+          <div class="db-size" title="Толщина">
+            <span class="db-dot" id="dbDot"></span>
+            <m3e-slider id="dbSize" min="1" max="24" step="1"><m3e-slider-thumb value="5"></m3e-slider-thumb></m3e-slider>
+          </div>
+          <m3e-icon-button id="dbFill" toggle title="Заливка для прямоугольника и эллипса"><m3e-icon name="format_color_fill"></m3e-icon><m3e-icon slot="selected" name="format_color_fill" filled></m3e-icon></m3e-icon-button>
+          <span class="db-sep"></span>
+          <m3e-icon-button id="dbUndo" title="Отменить (Ctrl+Z)"><m3e-icon name="undo"></m3e-icon></m3e-icon-button>
+          <m3e-icon-button id="tbDrawClear" title="Стереть все рисунки"><m3e-icon name="delete_sweep"></m3e-icon></m3e-icon-button>
+          <m3e-icon-button id="tbDrawHost" toggle title="Пользователь тоже может рисовать">
+            <m3e-icon name="group"></m3e-icon><m3e-icon slot="selected" name="group" filled></m3e-icon>
+          </m3e-icon-button>
+          <m3e-icon-button id="dbClose" variant="filled" title="Закончить рисовать (Esc)"><m3e-icon name="check"></m3e-icon></m3e-icon-button>
+        </div>
+        <div id="takeoverChip" class="takeover hidden"><m3e-icon name="pan_tool"></m3e-icon>Пользователь двигает мышь, управление на паузе</div>
+      </div>
+      <div id="volPop" class="vol-pop hidden">
+        <div class="vol-row"><m3e-icon name="computer"></m3e-icon><span class="small">Звук компьютера</span>
+          <m3e-slider id="volSystem" min="0" max="100" step="5"><m3e-slider-thumb value="100"></m3e-slider-thumb></m3e-slider></div>
+        <div class="vol-row"><m3e-icon name="record_voice_over"></m3e-icon><span class="small">Голос пользователя</span>
+          <m3e-slider id="volVoice" min="0" max="100" step="5"><m3e-slider-thumb value="100"></m3e-slider-thumb></m3e-slider></div>
+      </div>
+    </section>
+  </div>
+
+  <m3e-menu id="monitorMenu"></m3e-menu>
+  <m3e-menu id="keysMenu"></m3e-menu>
+
+  <m3e-dialog id="sysDialog" dismissible>
+    <span slot="header">Компьютер пользователя</span>
+    <div class="sys-dialog">
+      <m3e-segmented-button id="sysTabs">
+        <m3e-button-segment value="info" checked><m3e-icon slot="icon" name="memory"></m3e-icon>Система</m3e-button-segment>
+        <m3e-button-segment value="procs"><m3e-icon slot="icon" name="list_alt"></m3e-icon>Процессы</m3e-button-segment>
+      </m3e-segmented-button>
+      <div id="sysInfo" class="sys-info"><m3e-loading-indicator></m3e-loading-indicator></div>
+      <div id="sysProcs" class="sys-procs hidden">
+        <div class="row">
+          <m3e-form-field class="grow"><label slot="label" for="procSearch">Поиск</label><input id="procSearch" type="text" spellcheck="false" /></m3e-form-field>
+          <m3e-segmented-button id="procSort">
+            <m3e-button-segment value="cpu" checked>ЦП</m3e-button-segment>
+            <m3e-button-segment value="ram">Память</m3e-button-segment>
+            <m3e-button-segment value="name">Имя</m3e-button-segment>
+          </m3e-segmented-button>
+        </div>
+        <div class="proc-table"><table><thead><tr><th>Процесс</th><th class="num">ЦП</th><th class="num">Память</th><th class="num">PID</th><th></th></tr></thead><tbody id="procBody"></tbody></table></div>
+        <p class="muted small">Обновляется каждые 2 секунды. Завершить процесс можно только с разрешения пользователя.</p>
+      </div>
+    </div>
+    <div slot="actions" end><m3e-button id="sysClose" variant="filled">Закрыть</m3e-button></div>
+  </m3e-dialog>
+
+  <m3e-dialog id="winDialog" dismissible>
+    <span slot="header">Показать только окно</span>
+    <div class="win-dialog">
+      <p class="muted small">Видео будет только из этого окна: меньше пикселей, меньше задержка. Если окно свернуть или закрыть, снова покажется весь монитор.</p>
+      <div id="winList" class="win-list"><m3e-loading-indicator></m3e-loading-indicator></div>
+    </div>
+    <div slot="actions" end><m3e-button id="winClose" variant="text">Отмена</m3e-button></div>
+  </m3e-dialog>
+  <audio id="remoteSystemAudio" autoplay></audio>
+  <audio id="remoteVoice" autoplay></audio>
+  <audio id="hostRemoteVoice" autoplay></audio>
+
+  <!-- ===================== host: permission request ===================== -->
+
+  <!-- ===================== operator: button 1 - session settings ===================== -->
+  <m3e-dialog id="settingsDialog" dismissible>
+    <span slot="header">Настройки (оператор)</span>
+    <div class="settings-grid">
+      <fieldset>
+        <legend>Права</legend>
+        <div id="setRights" class="rights"></div>
+      </fieldset>
+      <fieldset>
+        <legend>Экран</legend>
+        <label class="check"><m3e-switch id="setScaleAuto"></m3e-switch>Масштаб: авто, по размеру окна</label>
+        <div class="col" id="setScaleRow">
+          <span class="small">Масштаб от разрешения экрана пользователя: <b id="setScaleText">100 %</b></span>
+          <m3e-slider id="setScaleSlider" min="1" max="100" step="1"><m3e-slider-thumb value="100"></m3e-slider-thumb></m3e-slider>
+        </div>
+        <label class="check"><m3e-checkbox id="setFullscreen"></m3e-checkbox>Полноэкранный режим</label>
+        <label class="check"><m3e-checkbox id="setPointerLock"></m3e-checkbox>Игровой захват мыши по клику</label>
+        <label class="check"><m3e-checkbox id="setAutoBar"></m3e-checkbox>Выдвижная панель в полном экране</label>
+        <div class="col">
+          <span class="small">Чувствительность мыши в игровом режиме: <b id="setSensText">1.0×</b></span>
+          <m3e-slider id="setSens" min="20" max="300" step="5"><m3e-slider-thumb value="100"></m3e-slider-thumb></m3e-slider>
+        </div>
+        <m3e-form-field>
+          <label slot="label" for="setCursor">Курсор локальной мыши</label>
+          <m3e-select id="setCursor">
+            <m3e-option value="dot" selected>Точка</m3e-option>
+            <m3e-option value="arrow">Стрелка</m3e-option>
+            <m3e-option value="none">Скрыть</m3e-option>
+          </m3e-select>
+        </m3e-form-field>
+        <div class="row">
+          <m3e-button id="setLoad" variant="outlined">Загрузить</m3e-button>
+          <m3e-button id="setSave" variant="outlined">Сохранить</m3e-button>
+        </div>
+      </fieldset>
+    </div>
+    <fieldset class="info">
+      <legend>Сведения о сеансе и удалённом компьютере</legend>
+      <dl id="setInfo"></dl>
+      <m3e-button id="setSas" variant="text" size="extra-small"><m3e-icon slot="icon" name="verified_user"></m3e-icon>Показать код сверки</m3e-button>
+    </fieldset>
+    <div slot="actions" end>
+      <m3e-button id="setCancel" variant="text">Отмена</m3e-button>
+      <m3e-button id="setOk" variant="filled">OK</m3e-button>
+    </div>
+  </m3e-dialog>
+
+  <!-- ===================== operator: button 2 - encoder ===================== -->
+  <m3e-dialog id="encoderDialog" dismissible>
+    <span slot="header">Кодировщик</span>
+    <div class="encoder">
+      <div class="enc-row">
+        <span>Кадров в секунду</span>
+        <m3e-segmented-button id="encFps">
+          <m3e-button-segment value="15">15</m3e-button-segment>
+          <m3e-button-segment value="30">30</m3e-button-segment>
+          <m3e-button-segment value="60">60</m3e-button-segment>
+          <m3e-button-segment value="120">120</m3e-button-segment>
+        </m3e-segmented-button>
+      </div>
+      <div class="enc-row col">
+        <span>Битрейт: <b id="encKbpsText"></b> <span class="muted small">(быстрее ← → лучше)</span></span>
+        <m3e-slider id="encKbps" min="300" max="40000" step="100" labelled><m3e-slider-thumb value="4000"></m3e-slider-thumb></m3e-slider>
+      </div>
+      <m3e-form-field>
+        <label slot="label" for="encScale">Разрешение</label>
+        <m3e-select id="encScale">
+          <m3e-option value="1" selected>100 % (как на мониторе)</m3e-option>
+          <m3e-option value="1.333">75 %</m3e-option>
+          <m3e-option value="2">50 %</m3e-option>
+          <m3e-option value="3">33 %</m3e-option>
+        </m3e-select>
+      </m3e-form-field>
+      <div class="enc-row">
+        <span>Приоритет</span>
+        <m3e-segmented-button id="encPrefer">
+          <m3e-button-segment value="motion">Плавность</m3e-button-segment>
+          <m3e-button-segment value="balanced">Баланс</m3e-button-segment>
+          <m3e-button-segment value="detail">Чёткость</m3e-button-segment>
+        </m3e-segmented-button>
+      </div>
+      <m3e-form-field>
+        <label slot="label" for="encCodec">Кодек</label>
+        <m3e-select id="encCodec"></m3e-select>
+      </m3e-form-field>
+      <div class="enc-row">
+        <span>Кодирование</span>
+        <m3e-segmented-button id="encHw">
+          <m3e-button-segment value="auto">Авто</m3e-button-segment>
+          <m3e-button-segment value="hw">Видеокарта</m3e-button-segment>
+          <m3e-button-segment value="sw">Процессор</m3e-button-segment>
+        </m3e-segmented-button>
+      </div>
+      <m3e-form-field class="hidden">
+      </m3e-form-field>
+      <div class="muted small">Пресеты:
+        <m3e-button id="encPresetGame" variant="text" size="extra-small">Игры</m3e-button>
+        <m3e-button id="encPresetDesk" variant="text" size="extra-small">Рабочий стол</m3e-button>
+        <m3e-button id="encPresetSlow" variant="text" size="extra-small">Медленная сеть</m3e-button>
+      </div>
+    </div>
+    <div slot="actions" end>
+      <m3e-button id="encCancel" variant="text">Отмена</m3e-button>
+      <m3e-button id="encOk" variant="filled">OK</m3e-button>
+    </div>
+  </m3e-dialog>
+
+  <!-- ===================== operator: button 3 - file manager ===================== -->
+  <div id="fileManager" class="fm hidden" role="dialog" aria-label="Менеджер файлов">
+    <div class="fm-window">
+      <div class="fm-title">
+        <m3e-icon name="folder_open"></m3e-icon>
+        <span id="fmTitle">Менеджер файлов</span>
+        <span class="spacer"></span>
+        <m3e-icon-button id="fmClose" title="Закрыть"><m3e-icon name="close"></m3e-icon></m3e-icon-button>
+      </div>
+      <div class="fm-panes">
+        <div class="fm-pane" id="fmLocal"></div>
+        <div class="fm-pane" id="fmRemote"></div>
+      </div>
+      <div id="fmTransfers" class="fm-transfers"></div>
+    </div>
+  </div>
+
+  <!-- ===================== theme (Monet) ===================== -->
+
+  <!-- ===================== app settings ===================== -->
+  <m3e-dialog id="appDialog" dismissible class="settings-dialog">
+    <span slot="header">Настройки</span>
+    <div class="settings">
+      <nav class="set-nav" id="setNav">
+        <button data-sec="general" class="active"><m3e-icon name="tune"></m3e-icon><span>Общее</span></button>
+        <button data-sec="look"><m3e-icon name="palette"></m3e-icon><span>Оформление</span></button>
+        <button data-sec="sound"><m3e-icon name="headphones"></m3e-icon><span>Звук</span></button>
+        <button data-sec="session"><m3e-icon name="devices"></m3e-icon><span>Сеанс</span></button>
+        <button data-sec="toolbar"><m3e-icon name="web_asset"></m3e-icon><span>Панель сеанса</span></button>
+        <button data-sec="tunnels"><m3e-icon name="lan"></m3e-icon><span>Туннели</span></button>
+        <button data-sec="history"><m3e-icon name="history"></m3e-icon><span>История</span></button>
+        <button data-sec="storage"><m3e-icon name="hard_drive"></m3e-icon><span>Хранилище</span></button>
+        <button data-sec="lab"><m3e-icon name="science"></m3e-icon><span>Экспериментальное</span></button>
+        <button data-sec="about"><m3e-icon name="info"></m3e-icon><span>Информация</span><span id="updNavDot" class="upd-dot nav-dot hidden"></span></button>
+      </nav>
+      <div class="set-body">
+        <section data-sec="general">
+          <h4>Окно</h4>
+          <label class="check"><m3e-switch id="setCloseToTray"></m3e-switch>Крестик сворачивает в трей, а не закрывает программу</label>
+          <label class="check"><m3e-switch id="setUpdAuto"></m3e-switch><span>Проверять обновления при запуске<br><span class="muted small">Тихо смотрит на GitHub. Если вышла новая версия, на ⚙ появится точка, само ничего не скачивается.</span></span></label>
+          <h4>Безопасность</h4>
+          <label class="check"><m3e-switch id="setAutoSas"></m3e-switch><span>Проверять код сверки при каждом подключении<br><span class="muted small">В начале сеанса сами откроются 4 эмодзи. Сравните их с собеседником: если не совпали, сеанс закончится.</span></span></label>
+          <h4>Права администратора</h4>
+          <div class="storage-row">
+            <m3e-icon name="shield_person"></m3e-icon>
+            <div class="spacer"><div id="adminState">…</div><div class="muted small">Без них оператор не сможет управлять окнами, которые запущены от администратора.</div></div>
+            <m3e-button id="btnRestartAdmin" variant="tonal">Перезапустить</m3e-button>
+          </div>
+        </section>
+
+
+        <section data-sec="look" class="hidden">
+          <h4>Стиль</h4>
+          <div class="style-pick" id="thStyle">
+            <button type="button" class="style-card" data-style="m3">
+              <span class="style-prev prev-m3"><i></i><b></b><b></b></span>
+              <span class="style-name">Material 3 Expressive</span>
+              <span class="muted small">Цвета из обоев, плавные формы</span>
+            </button>
+            <button type="button" class="style-card" data-style="xp">
+              <span class="style-prev prev-xp"><i></i><b></b><b></b></span>
+              <span class="style-name">Windows XP <span class="style-test" title="Новое оформление, ещё проверяется">TEST</span></span>
+              <span class="muted small">Синие окна, светлая и тёмная тема</span>
+            </button>
+          </div>
+          <h4>Главный экран</h4>
+          <div class="enc-row">
+            <span>Вид</span>
+            <m3e-segmented-button id="thLayout">
+              <m3e-button-segment value="normal"><m3e-icon slot="icon" name="web_asset"></m3e-icon>Обычный</m3e-button-segment>
+              <m3e-button-segment value="compact"><m3e-icon slot="icon" name="picture_in_picture_alt"></m3e-icon>Компактный</m3e-button-segment>
+            </m3e-segmented-button>
+          </div>
+          <p class="muted small">Компактный: маленькое окно, как в старых программах удалённой помощи. Для сеанса окно само становится большим.</p>
+          <h4>Свои обои</h4>
+          <div class="bg-row">
+            <div class="bg-thumb" id="bgThumb"><m3e-icon name="wallpaper"></m3e-icon></div>
+            <div class="bg-actions">
+              <m3e-button id="btnBgPick" variant="tonal"><m3e-icon slot="icon" name="add_photo_alternate"></m3e-icon>Выбрать картинку или видео</m3e-button>
+              <div class="bg-actions-row">
+                <m3e-button id="btnBgEdit" variant="text"><m3e-icon slot="icon" name="crop"></m3e-icon>Изменить</m3e-button>
+                <m3e-button id="btnBgClear" variant="text"><m3e-icon slot="icon" name="hide_image"></m3e-icon>Убрать</m3e-button>
+              </div>
+            </div>
+          </div>
+          <div class="enc-row">
+            <span>Расположение</span>
+            <m3e-select id="thBgFit">
+              <m3e-option value="fill" selected>Заполнение</m3e-option>
+              <m3e-option value="fit">По размеру</m3e-option>
+              <m3e-option value="stretch">Растянуть</m3e-option>
+              <m3e-option value="center">По центру</m3e-option>
+              <m3e-option value="tile">Замостить</m3e-option>
+            </m3e-select>
+          </div>
+          <label class="check"><m3e-switch id="thBgColors"></m3e-switch>Подстраивать цвета под обои</label>
+          <div class="col bg-slider">
+            <span class="small">Затемнение обоев: <b id="thBgDimText">35 %</b></span>
+            <m3e-slider id="thBgDim" min="0" max="85" step="1"><m3e-slider-thumb value="35"></m3e-slider-thumb></m3e-slider>
+          </div>
+          <div class="col bg-slider">
+            <span class="small">Размытие обоев: <b id="thBgBlurText">0 px</b></span>
+            <m3e-slider id="thBgBlur" min="0" max="40" step="1"><m3e-slider-thumb value="0"></m3e-slider-thumb></m3e-slider>
+          </div>
+          <h4>Цвета</h4>
+          <div class="enc-row">
+            <span>Режим</span>
+            <m3e-segmented-button id="thScheme">
+              <m3e-button-segment value="auto"><m3e-icon slot="icon" name="brightness_auto"></m3e-icon>Авто</m3e-button-segment>
+              <m3e-button-segment value="light"><m3e-icon slot="icon" name="light_mode"></m3e-icon>Светлая</m3e-button-segment>
+              <m3e-button-segment value="dark"><m3e-icon slot="icon" name="dark_mode"></m3e-icon>Тёмная</m3e-button-segment>
+            </m3e-segmented-button>
+          </div>
+          <div id="thM3Only" class="col m3-only">
+          <div class="col">
+            <span>Цвет (Monet)</span>
+            <div class="swatches" id="thSwatches"></div>
+          </div>
+          <m3e-form-field>
+            <label slot="label" for="thVariant">Стиль палитры</label>
+            <m3e-select id="thVariant">
+              <m3e-option value="tonal-spot" selected>Тональный (как в Android)</m3e-option>
+              <m3e-option value="vibrant">Яркий</m3e-option>
+              <m3e-option value="expressive">Выразительный</m3e-option>
+              <m3e-option value="fidelity">Точный цвет</m3e-option>
+              <m3e-option value="content">По контенту</m3e-option>
+              <m3e-option value="rainbow">Радуга</m3e-option>
+              <m3e-option value="fruit-salad">Фруктовый</m3e-option>
+              <m3e-option value="neutral">Нейтральный</m3e-option>
+              <m3e-option value="monochrome">Монохром</m3e-option>
+            </m3e-select>
+          </m3e-form-field>
+          <div class="enc-row">
+            <span>Контраст</span>
+            <m3e-segmented-button id="thContrast">
+              <m3e-button-segment value="standard">Обычный</m3e-button-segment>
+              <m3e-button-segment value="medium">Средний</m3e-button-segment>
+              <m3e-button-segment value="high">Высокий</m3e-button-segment>
+            </m3e-segmented-button>
+          </div>
+          </div>
+          <p class="muted small xp-only">В стиле Windows XP цвета свои, как в XP: светлая тема синяя, тёмная чёрная.</p>
+        </section>
+        <section data-sec="sound" class="hidden">
+          <h4>Микрофон</h4>
+          <m3e-form-field>
+            <label slot="label" for="setMic">Микрофон</label>
+            <m3e-select id="setMic"></m3e-select>
+          </m3e-form-field>
+          <label class="check"><m3e-switch id="setMicProcessing"></m3e-switch>Шумо- и эхоподавление</label>
+          <p class="muted small nested-note">Если микрофон в Z Admin молчит, а в других программах работает, выключите и проверьте снова.</p>
+          <div class="audio-test">
+            <m3e-button id="btnMicTest" variant="tonal"><m3e-icon slot="icon" name="mic"></m3e-icon><span>Проверить микрофон</span></m3e-button>
+            <div class="mic-meter" title="Громкость микрофона"><div id="micLevel"></div></div>
+            <span id="micDb" class="muted small mic-db"></span>
+          </div>
+          <p id="micNote" class="muted small"></p>
+          <h4>Динамики</h4>
+          <m3e-form-field>
+            <label slot="label" for="setSpeaker">Динамики</label>
+            <m3e-select id="setSpeaker"></m3e-select>
+          </m3e-form-field>
+          <div class="audio-test">
+            <m3e-button id="btnSpeakerTest" variant="tonal"><m3e-icon slot="icon" name="volume_up"></m3e-icon>Проверить динамики</m3e-button>
+            <span id="audioNote" class="muted small"></span>
+          </div>
+          <h4>Звуки интерфейса</h4>
+          <label class="check"><m3e-switch id="setSounds"></m3e-switch>Звук при наведении и нажатии</label>
+          <label class="check"><m3e-switch id="setEventSounds"></m3e-switch>Звуки событий: подключение, отключение, сообщение, запрос</label>
+          <div class="sound-volume">
+            <m3e-icon name="volume_down"></m3e-icon>
+            <m3e-slider id="setSoundVolume" min="0" max="100" step="5"><m3e-slider-thumb value="70"></m3e-slider-thumb></m3e-slider>
+            <m3e-icon name="volume_up"></m3e-icon>
+          </div>
+        </section>
+
+        <section data-sec="session" class="hidden">
+          <h4>Когда вы хост</h4>
+          <m3e-form-field>
+            <label slot="label" for="setIdle">Отключать оператора, если он ничего не делает</label>
+            <m3e-select id="setIdle">
+              <m3e-option value="0" selected>Никогда</m3e-option>
+              <m3e-option value="5">Через 5 минут</m3e-option>
+              <m3e-option value="15">Через 15 минут</m3e-option>
+              <m3e-option value="30">Через 30 минут</m3e-option>
+              <m3e-option value="60">Через час</m3e-option>
+            </m3e-select>
+          </m3e-form-field>
+          <h4>Доверенные операторы</h4>
+          <p class="muted small">Включите «Без разрешения», и этот оператор будет подключаться сразу, без окна с вопросом (с теми правами, что вы дали в прошлый раз). Ссылка и пароль ему всё равно нужны.</p>
+          <div id="trustedList" class="trusted"></div>
+          <div id="recentOpsBox" class="hidden">
+            <p class="muted small">Недавно подключались к этому компьютеру:</p>
+            <div id="recentOps" class="trusted"></div>
+          </div>
+        </section>
+
+        <!-- which buttons the remote-session toolbar shows (renderer/toolbarHide.js builds the list) -->
+        <section data-sec="toolbar" class="hidden">
+          <p class="muted small">Уберите с панели удалённого управления кнопки, которыми не пользуетесь: группу целиком или по одной. Права и возможности сеанса от этого не меняются, «Завершить», чат и пинг остаются всегда.</p>
+          <div id="tbHideList" class="tbh-list"></div>
+          <div class="row"><m3e-button id="tbHideReset" variant="tonal"><m3e-icon slot="icon" name="visibility"></m3e-icon>Показать все</m3e-button></div>
+        </section>
+        <section data-sec="tunnels" class="hidden">
+          <p class="muted small">Через выбранный туннель Z Admin выдаёт ссылку, когда вы запускаете сессию хоста. Смена действует со следующего запуска.</p>
+          <div id="tunnelList" class="tunnel-list"></div>
+          <h4>Свой TURN-сервер</h4>
+          <p class="muted small">Нужен, если видео не идёт напрямую (строгий NAT у обоих). Видео через него остаётся зашифрованным.</p>
+          <label class="check"><m3e-switch id="turnOn"></m3e-switch>Использовать TURN</label>
+          <m3e-form-field><label slot="label" for="turnUrls">Адрес (turn: или turns:)</label><input id="turnUrls" type="text" spellcheck="false" placeholder="turn:example.com:3478" /></m3e-form-field>
+          <div class="row">
+            <m3e-form-field class="grow"><label slot="label" for="turnUser">Логин</label><input id="turnUser" type="text" spellcheck="false" /></m3e-form-field>
+            <m3e-form-field class="grow"><label slot="label" for="turnPass">Пароль</label><input id="turnPass" type="password" /></m3e-form-field>
+          </div>
+          <m3e-button id="turnSave" variant="tonal">Сохранить TURN</m3e-button>
+        </section>
+
+        <section data-sec="history" class="hidden">
+          <div class="hist-head">
+            <span class="muted small" id="histSummary">Сеансы на этом компьютере</span>
+            <span class="spacer"></span>
+            <m3e-button id="btnHistClear" variant="text"><m3e-icon slot="icon" name="delete_sweep"></m3e-icon>Очистить</m3e-button>
+          </div>
+          <div id="histList" class="hist-list"></div>
+        </section>
+
+        <section data-sec="storage" class="hidden">
+          <div class="storage">
+            <div class="storage-row">
+              <m3e-icon name="cached"></m3e-icon>
+              <div class="spacer"><div>Кэш программы <span class="muted small">(%TEMP%\zacache и кэш интерфейса)</span></div><div id="stCache" class="muted small">…</div></div>
+              <m3e-button id="btnClearCache" variant="tonal"><m3e-icon slot="icon" name="delete_sweep"></m3e-icon>Очистить кэш</m3e-button>
+            </div>
+            <div class="storage-row">
+              <m3e-icon name="description"></m3e-icon>
+              <div class="spacer"><div>Журнал <span class="muted small">(%APPDATA%\z-admin\zadmin.log)</span></div><div class="muted small">Шаги сеансов и ошибки. Пароли и ключи туда не пишутся.</div></div>
+              <m3e-button id="btnOpenLog" variant="tonal"><m3e-icon slot="icon" name="folder_open"></m3e-icon>Показать</m3e-button>
+            </div>
+          </div>
+          <p class="muted small">Программы туннелей (cloudflared) устанавливаются и удаляются в разделе «Туннели».</p>
+        </section>
+
+        <section data-sec="lab" class="hidden">
+          <p class="muted small">Эти функции работают не на каждом компьютере. Действуют со следующего подключения, когда вы оператор.</p>
+          <div class="lab-card">
+            <m3e-icon name="graphic_eq"></m3e-icon>
+            <div class="spacer"><b>Звук компьютера в высоком качестве</b><div class="muted small">Opus в стерео до 256 кбит/с вместо обычного моно. Лучше для музыки и игр, нужен интернет побыстрее.</div></div>
+            <m3e-switch id="labOpus"></m3e-switch>
+          </div>
+          <div class="lab-card">
+            <m3e-icon name="hd"></m3e-icon>
+            <div class="spacer"><b>Кодек AV1</b><div class="muted small">Чётче картинка при том же интернете. Если видеокарта пользователя не умеет AV1, кодирует процессор, и он может греться.</div></div>
+            <m3e-switch id="labAv1"></m3e-switch>
+          </div>
+          <div class="lab-card">
+            <m3e-icon name="sports_esports"></m3e-icon>
+            <div class="spacer"><b>Только окно игры</b><div class="muted small">В меню выбора монитора появится «Окно…»: показывается одно окно вместо всего экрана, меньше задержка.</div></div>
+            <m3e-switch id="labGame"></m3e-switch>
+          </div>
+          <div class="lab-card">
+            <m3e-icon name="enhanced_encryption"></m3e-icon>
+            <div class="spacer"><b>Шифровать служебный канал</b><div class="muted small">Шифрует и установку соединения (AES-256-GCM): никто, даже сервис туннеля, не увидит ваши IP-адреса и запрошенные права. Экран, звук и файлы зашифрованы всегда. Работает, если у обоих Z Admin 0.5.0 или новее; хватит, чтобы галочка была у одного из вас. На качество не влияет.</div></div>
+            <m3e-switch id="labEnc"></m3e-switch>
+          </div>
+          <div class="lab-card">
+            <m3e-icon name="lan"></m3e-icon>
+            <div class="spacer"><b>Картинка только через Steam</b><div class="muted small">Для проверки туннеля Steam: экран, звук и управление идут только через серверы Valve, даже если есть прямой путь. Задержка будет больше. Действует в сеансах через Steam, хватит галочки у одного из вас, и у хоста, и у оператора.</div></div>
+            <m3e-switch id="labSteamOnly"></m3e-switch>
+          </div>
+        </section>
+
+        <section data-sec="about" class="hidden">
+          <div class="about">
+            <div class="about-logo" id="aboutLogo"></div>
+            <div class="about-name">Z Admin</div>
+            <div class="muted small">Удалённый доступ к компьютеру с разрешения пользователя</div>
+          </div>
+          <dl id="appInfo" class="about-info"></dl>
+          <div class="upd-card" id="updCard" data-state="idle">
+            <div class="upd-head">
+              <div class="upd-ico"><m3e-icon id="updIcon" name="system_update"></m3e-icon></div>
+              <div class="spacer">
+                <div class="upd-title" id="updTitle">Обновления</div>
+                <div class="muted small" id="updText">Новые версии выходят на GitHub</div>
+              </div>
+              <m3e-button id="btnUpdCheck" variant="tonal"><m3e-icon slot="icon" name="refresh"></m3e-icon>Проверить</m3e-button>
+            </div>
+            <div class="upd-body hidden" id="updBody">
+              <div class="upd-notes-title hidden" id="updNotesTitle">Что нового</div>
+              <ul class="upd-notes" id="updNotes"></ul>
+              <div class="upd-progress hidden" id="updProg">
+                <m3e-linear-progress-indicator id="updBar" value="0"></m3e-linear-progress-indicator>
+                <div class="upd-prog-row"><span id="updProgText">Скачиваю…</span><span id="updPct"></span></div>
+              </div>
+              <div class="upd-actions">
+                <m3e-button id="btnUpdPage" variant="text"><m3e-icon slot="icon" name="open_in_new"></m3e-icon>Страница релиза</m3e-button>
+                <m3e-button id="btnUpdInstall" variant="filled" class="hidden"><m3e-icon slot="icon" name="download"></m3e-icon><span id="updInstallLabel">Обновить</span></m3e-button>
+              </div>
+            </div>
+          </div>
+          <div class="storage-row">
+            <m3e-icon name="send"></m3e-icon>
+            <div class="spacer"><div>Разработчик в Telegram</div><div class="muted small">@zkito</div></div>
+            <m3e-button id="btnTelegram" variant="tonal"><m3e-icon slot="icon" name="open_in_new"></m3e-icon>Написать</m3e-button>
+          </div>
+          <div class="storage-row">
+            <m3e-icon name="forum"></m3e-icon>
+            <div class="spacer"><div>Разработчик в Discord</div><div class="muted small">_zkito</div></div>
+            <m3e-button id="btnDiscord" variant="tonal"><m3e-icon slot="icon" name="content_copy"></m3e-icon>Скопировать ник</m3e-button>
+          </div>
+          <div class="storage-row">
+            <m3e-icon name="gavel"></m3e-icon>
+            <div class="spacer"><div>© 2026 zkito. Свободная программа, GNU GPL 3.0</div><div class="muted small">Код открыт на GitHub: Nenormalniypon/zadmin. Его можно изменять и распространять на тех же условиях</div></div>
+            <m3e-button id="btnLicense" variant="tonal"><m3e-icon slot="icon" name="description"></m3e-icon>Лицензия</m3e-button>
+          </div>
+        </section>
+
+      </div>
+    </div>
+    <div slot="actions" end>
+      <m3e-button id="appClose" variant="filled">Закрыть</m3e-button>
+    </div>
+  </m3e-dialog>
+
+
+  <!-- first-start screen -->
+  <div id="onboarding" class="onboarding hidden">
+    <div class="ob-center">
+      <svg class="ob-logo" viewBox="0 0 256 256" width="220" height="220" aria-hidden="true">
+        <defs>
+          <linearGradient id="ob-bg" x1="0.15" y1="0" x2="0.85" y2="1">
+            <stop offset="0" stop-color="#9A82FF"/><stop offset="0.55" stop-color="#6750A4"/><stop offset="1" stop-color="#3B2A78"/>
+          </linearGradient>
+          <linearGradient id="ob-z" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#E9DDFF"/>
+          </linearGradient>
+        </defs>
+        <g class="ob-spin"><g class="ob-cookie"><path d="M128.00 15.00L129.97 15.13L131.93 15.51L133.86 16.13L135.76 16.99L137.62 18.06L139.42 19.31L141.17 20.72L142.86 22.26L144.49 23.89L146.06 25.58L147.58 27.29L149.04 28.99L150.48 30.65L151.88 32.22L153.27 33.69L154.66 35.03L156.06 36.21L157.49 37.23L158.97 38.07L160.49 38.73L162.08 39.21L163.75 39.51L165.50 39.65L167.34 39.64L169.26 39.51L171.27 39.28L173.36 38.98L175.52 38.63L177.74 38.27L180.00 37.93L182.29 37.65L184.59 37.44L186.87 37.35L189.11 37.39L191.30 37.60L193.41 37.97L195.41 38.54L197.30 39.30L199.04 40.27L200.63 41.44L202.06 42.80L203.32 44.35L204.40 46.07L205.30 47.95L206.04 49.96L206.62 52.08L207.05 54.29L207.35 56.55L207.55 58.85L207.67 61.15L207.73 63.44L207.76 65.68L207.79 67.87L207.86 69.98L207.98 72.00L208.18 73.92L208.50 75.73L208.94 77.42L209.53 79.01L210.27 80.50L211.19 81.89L212.27 83.19L213.52 84.43L214.93 85.60L216.49 86.74L218.18 87.85L219.97 88.96L221.85 90.08L223.78 91.23L225.73 92.43L227.67 93.68L229.55 95.00L231.36 96.40L233.06 97.88L234.60 99.44L235.98 101.08L237.15 102.80L238.10 104.60L238.82 106.46L239.28 108.38L239.50 110.34L239.46 112.33L239.18 114.35L238.67 116.37L237.94 118.38L237.02 120.38L235.94 122.34L234.72 124.27L233.39 126.16L232.00 128.00L230.58 129.79L229.16 131.53L227.78 133.23L226.47 134.89L225.26 136.51L224.19 138.11L223.27 139.70L222.51 141.28L221.94 142.88L221.56 144.50L221.36 146.15L221.35 147.84L221.52 149.59L221.85 151.40L222.31 153.27L222.89 155.21L223.55 157.21L224.26 159.28L225.00 161.40L225.73 163.57L226.41 165.77L227.01 168.00L227.49 170.23L227.84 172.45L228.02 174.64L228.02 176.78L227.81 178.86L227.38 180.84L226.74 182.73L225.86 184.50L224.76 186.14L223.46 187.65L221.95 189.01L220.26 190.23L218.40 191.30L216.42 192.24L214.32 193.05L212.14 193.74L209.92 194.34L207.67 194.85L205.43 195.31L203.22 195.73L201.07 196.14L199.01 196.57L197.04 197.04L195.19 197.57L193.46 198.20L191.86 198.93L190.40 199.78L189.06 200.77L187.86 201.91L186.76 203.21L185.76 204.65L184.85 206.25L184.00 207.98L183.20 209.83L182.42 211.80L181.64 213.84L180.84 215.94L180.00 218.07L179.10 220.19L178.13 222.28L177.07 224.31L175.91 226.23L174.64 228.02L173.26 229.66L171.77 231.11L170.17 232.36L168.46 233.39L166.65 234.19L164.75 234.74L162.78 235.05L160.75 235.12L158.67 234.97L156.56 234.60L154.44 234.04L152.31 233.32L150.20 232.45L148.11 231.47L146.06 230.42L144.05 229.33L142.09 228.23L140.18 227.17L138.32 226.17L136.51 225.26L134.75 224.48L133.02 223.85L131.33 223.38L129.66 223.10L128.00 223.00L126.34 223.10L124.67 223.38L122.98 223.85L121.25 224.48L119.49 225.26L117.68 226.17L115.82 227.17L113.91 228.23L111.95 229.33L109.94 230.42L107.89 231.47L105.80 232.45L103.69 233.32L101.56 234.04L99.44 234.60L97.33 234.97L95.25 235.12L93.22 235.05L91.25 234.74L89.35 234.19L87.54 233.39L85.83 232.36L84.23 231.11L82.74 229.66L81.36 228.02L80.09 226.23L78.93 224.31L77.87 222.28L76.90 220.19L76.00 218.07L75.16 215.94L74.36 213.84L73.58 211.80L72.80 209.83L72.00 207.98L71.15 206.25L70.24 204.65L69.24 203.21L68.14 201.91L66.94 200.77L65.60 199.78L64.14 198.93L62.54 198.20L60.81 197.57L58.96 197.04L56.99 196.57L54.93 196.14L52.78 195.73L50.57 195.31L48.33 194.85L46.08 194.34L43.86 193.74L41.68 193.05L39.58 192.24L37.60 191.30L35.74 190.23L34.05 189.01L32.54 187.65L31.24 186.14L30.14 184.50L29.26 182.73L28.62 180.84L28.19 178.86L27.98 176.78L27.98 174.64L28.16 172.45L28.51 170.23L28.99 168.00L29.59 165.77L30.27 163.57L31.00 161.40L31.74 159.28L32.45 157.21L33.11 155.21L33.69 153.27L34.15 151.40L34.48 149.59L34.65 147.84L34.64 146.15L34.44 144.50L34.06 142.88L33.49 141.28L32.73 139.70L31.81 138.11L30.74 136.51L29.53 134.89L28.22 133.23L26.84 131.53L25.42 129.79L24.00 128.00L22.61 126.16L21.28 124.27L20.06 122.34L18.98 120.38L18.06 118.38L17.33 116.37L16.82 114.35L16.54 112.33L16.50 110.34L16.72 108.38L17.18 106.46L17.90 104.60L18.85 102.80L20.02 101.08L21.40 99.44L22.94 97.88L24.64 96.40L26.45 95.00L28.33 93.68L30.27 92.43L32.22 91.23L34.15 90.08L36.03 88.96L37.82 87.85L39.51 86.74L41.07 85.60L42.48 84.43L43.73 83.19L44.81 81.89L45.73 80.50L46.47 79.01L47.06 77.42L47.50 75.73L47.82 73.92L48.02 72.00L48.14 69.98L48.21 67.87L48.24 65.68L48.27 63.44L48.33 61.15L48.45 58.85L48.65 56.55L48.95 54.29L49.38 52.08L49.96 49.96L50.70 47.95L51.60 46.07L52.68 44.35L53.94 42.80L55.37 41.44L56.96 40.27L58.70 39.30L60.59 38.54L62.59 37.97L64.70 37.60L66.89 37.39L69.13 37.35L71.41 37.44L73.71 37.65L76.00 37.93L78.26 38.27L80.48 38.63L82.64 38.98L84.73 39.28L86.74 39.51L88.66 39.64L90.50 39.65L92.25 39.51L93.92 39.21L95.51 38.73L97.03 38.07L98.51 37.23L99.94 36.21L101.34 35.03L102.73 33.69L104.12 32.22L105.52 30.65L106.96 28.99L108.42 27.29L109.94 25.58L111.51 23.89L113.14 22.26L114.83 20.72L116.58 19.31L118.38 18.06L120.24 16.99L122.14 16.13L124.07 15.51L126.03 15.13Z" fill="url(#ob-bg)"/></g></g>
+        <path class="ob-z" d="M80 74 H174 a6 6 0 0 1 4.6 9.8 L113 160 H172 a6 6 0 0 1 6 6 V176 a6 6 0 0 1 -6 6 H84 a6 6 0 0 1 -4.6 -9.8 L145 96 H86 a6 6 0 0 1 -6 -6 V80 a6 6 0 0 1 6 -6 Z" fill="url(#ob-z)" stroke="url(#ob-z)" stroke-width="6" stroke-linejoin="round"/>
+        <!-- the Z is drawn first, like with a pen, then becomes the solid logo letter -->
+        <path class="ob-zdraw" d="M90 84 H168 L92 172 H170" pathLength="1" fill="none" stroke="url(#ob-z)" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle class="ob-tip" r="7"/>
+        <circle class="ob-ripple" cx="168" cy="150" r="7"/>
+        <g class="ob-cursor"><path d="M168 150 L168 206 L181 193 L191 214 L201 209 L191 189 L209 189 Z" fill="#FFD8E4" stroke="#3B2A78" stroke-width="5" stroke-linejoin="round"/></g>
+      </svg>
+      <h1 class="ob-title">Z Admin</h1>
+      <p class="ob-text">Подключайтесь к компьютеру друга по ссылке и паролю<br />или дайте доступ к своему.</p>
+    </div>
+    <m3e-button id="obContinue" class="ob-btn" variant="filled" size="large">Продолжить</m3e-button>
+  </div>
+
+  <!-- code to compare on both screens -->
+  <!-- ⚙ → Оформление → «Изменить»: the part of the wallpaper that is shown (renderer/bgEditor.js) -->
+  <m3e-dialog id="bgEditDialog" dismissible>
+    <span slot="header">Какую часть показывать</span>
+    <div class="be">
+      <div class="be-stage" id="bgEditStage"></div>
+      <div class="be-bar">
+        <m3e-segmented-button id="bgEditShape">
+          <m3e-button-segment value="window" checked><m3e-icon slot="icon" name="crop_landscape"></m3e-icon>Как окно</m3e-button-segment>
+          <m3e-button-segment value="free"><m3e-icon slot="icon" name="crop_free"></m3e-icon>Свободно</m3e-button-segment>
+        </m3e-segmented-button>
+        <span class="muted small" id="bgEditInfo"></span>
+      </div>
+      <p class="muted small be-tip">Двигайте рамку мышью, углы меняют размер, колёсико приближает. Сам файл не меняется.</p>
+    </div>
+    <div slot="actions" end>
+      <m3e-button id="bgEditReset" variant="text">Вся картинка</m3e-button>
+      <m3e-button id="bgEditCancel" variant="text">Отмена</m3e-button>
+      <m3e-button id="bgEditDone" variant="filled">Готово</m3e-button>
+    </div>
+  </m3e-dialog>
+
+  <m3e-dialog id="licenseDialog" dismissible>
+    <span slot="header">Лицензия</span>
+    <div class="license-box"><pre id="licenseText">…</pre></div>
+    <div slot="actions" end><m3e-button id="licenseClose" variant="filled">Закрыть</m3e-button></div>
+  </m3e-dialog>
+
+  <m3e-dialog id="sasDialog" dismissible>
+    <span slot="header">Код сверки</span>
+    <div class="sas">
+      <div id="sasEmoji" class="sas-emoji"></div>
+      <p class="muted" id="sasText">Попросите собеседника открыть код сверки у себя. Если эмодзи совпадают, между вами никого нет.</p>
+    </div>
+    <div slot="actions" end><m3e-button id="sasNo" variant="text" class="hidden danger-text">Не совпадает</m3e-button><m3e-button id="sasClose" variant="filled">Понятно</m3e-button></div>
+  </m3e-dialog>
+
+  <!-- host: the operator asks for more rights during the session -->
+
+  <!-- operator: ask for more rights -->
+  <m3e-dialog id="reqPermsDialog" dismissible>
+    <span slot="header">Запросить права</span>
+    <div class="perm-dialog">
+      <div class="req-head">
+        <span class="badge perm spin"><m3e-shape name="9-sided-cookie"></m3e-shape><m3e-icon name="add_moderator"></m3e-icon></span>
+        <span class="muted">Отметьте, что хотите попросить. Пользователь увидит запрос и решит сам.</span>
+      </div>
+      <div id="reqPermsList" class="perm-list"></div>
+    </div>
+    <div slot="actions" end>
+      <m3e-button id="reqPermsCancel" variant="text">Отмена</m3e-button>
+      <m3e-button id="reqPermsSend" variant="filled">Отправить запрос</m3e-button>
+    </div>
+  </m3e-dialog>
+
+  <img id="wallpaperProbe" class="hidden" alt="" />
+</m3e-theme>
+<script type="module" src="dist/bundle.js"></script>
+</body>
+</html>

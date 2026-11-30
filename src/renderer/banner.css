@@ -1,0 +1,34 @@
+html, body { margin: 0; height: 100%; background: #b3261e; color: #fff; overflow: hidden;
+  font-family: "Segoe UI", Roboto, system-ui, sans-serif; user-select: none; }
+.hidden { display: none !important; }
+.bar { height: 100%; display: flex; align-items: center; gap: 12px; padding: 0 8px 0 16px; -webkit-app-region: drag; box-sizing: border-box; }
+.bar.mini { gap: 8px; padding: 0 4px 0 12px; }
+.dot { width: 12px; height: 12px; border-radius: 50%; background: #fff; animation: pulse 1.4s ease-in-out infinite; flex: none; }
+.mini .dot { width: 9px; height: 9px; }
+@keyframes pulse { 0%, 100% { transform: scale(.7); opacity: .6; } 50% { transform: scale(1); opacity: 1; } }
+.text { flex: 1; display: flex; flex-direction: column; font-size: 13px; line-height: 1.35; min-width: 0; }
+.text b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.text small { opacity: .9; font-size: 11px; }
+.mini-text { flex: 1; font-size: 12px; font-weight: 600; white-space: nowrap; }
+button { -webkit-app-region: no-drag; border: 0; cursor: pointer; font: inherit; }
+.end { background: #fff; color: #b3261e; border-radius: 20px; padding: 9px 16px; font-weight: 700; transition: border-radius .2s; flex: none; }
+.end:hover { border-radius: 8px; }
+.chev { background: rgba(255,255,255,.16); color: #fff; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; flex: none; transition: background .2s, border-radius .25s; }
+.mini .chev { width: 24px; height: 24px; }
+.chev:hover { background: rgba(255,255,255,.3); border-radius: 10px; }
+/* collapse / expand transitions */
+.bar { transition: opacity .14s ease, transform .14s ease; }
+.bar.leave { opacity: 0; transform: translateY(-6px) scale(.97); }
+.bar.enter { animation: banner-in .26s cubic-bezier(.34, 1.56, .64, 1) both; }
+@keyframes banner-in { from { opacity: 0; transform: translateY(6px) scale(.96); } to { opacity: 1; transform: none; } }
+.chev svg { transition: transform .25s cubic-bezier(.34, 1.56, .64, 1); }
+.chev:active svg { transform: scale(.85); }
+button { transition: transform .12s ease, border-radius .2s, background .2s; }
+button:active { transform: scale(.95); }
+.chip-btn { -webkit-app-region: no-drag; display: inline-flex; align-items: center; gap: 6px; flex: none;
+  background: rgba(255, 255, 255, .16); color: #fff; border-radius: 20px; padding: 7px 12px; font-weight: 600; font-size: 13px; position: relative; }
+.chip-btn:hover { background: rgba(255, 255, 255, .28); border-radius: 10px; }
+.chip-btn.on { background: #fff; color: #b3261e; }
+.chip-btn .badge { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #fff; color: #b3261e; font-size: 11px; display: inline-grid; place-items: center; box-sizing: border-box; }
+.chip-btn.ping { animation: ping 1.2s ease-in-out infinite; }
+@keyframes ping { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 255, 255, .5); } 50% { box-shadow: 0 0 0 6px rgba(255, 255, 255, 0); } }

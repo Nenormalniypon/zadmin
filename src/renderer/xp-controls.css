@@ -1,0 +1,78 @@
+/* =====================================================================================
+   Windows XP style (test version): XP controls in place of the Material ones.
+   renderer/xpControls.js adds the twins; this file draws them. Own drawings, nothing from Windows.
+   ===================================================================================== */
+html.style-xp .xp-replaced { display: none !important; }
+
+/* check box (was a switch) */
+.xp-check { display: inline-block; flex: none; width: 13px; height: 13px; box-sizing: border-box; vertical-align: middle; cursor: pointer;
+  border: 1px solid #1c5180; background: linear-gradient(135deg, #dcdcd7 0%, #f6f6f3 60%, #ffffff 100%); }
+.xp-check:hover { box-shadow: inset 0 0 0 1px #fde7b3, inset 0 0 0 2px #f8b636; }
+.xp-check.on { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 11 11'%3E%3Cpath d='M2 5.2l2.2 2.3L9 2.6' fill='none' stroke='%2321a121' stroke-width='2'/%3E%3C/svg%3E"),
+  linear-gradient(135deg, #dcdcd7 0%, #f6f6f3 60%, #ffffff 100%); background-size: 11px 11px, auto; background-repeat: no-repeat; background-position: center; }
+.xp-check.dis { border-color: #cac8bb; background: #f5f4ea; cursor: default; box-shadow: none; }
+.xp-check.dis.on { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 11 11'%3E%3Cpath d='M2 5.2l2.2 2.3L9 2.6' fill='none' stroke='%23b2b0a3' stroke-width='2'/%3E%3C/svg%3E");
+  background-color: #f5f4ea; background-size: 11px 11px; background-repeat: no-repeat; background-position: center; }
+
+/* radio buttons (were segmented buttons) */
+.xp-radios { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
+.xp-radio { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; cursor: pointer; color: var(--xp-text); }
+.xp-radio .dot { position: relative; flex: none; width: 13px; height: 13px; box-sizing: border-box; border-radius: 50%; border: 1px solid #1c5180;
+  background: linear-gradient(135deg, #dcdcd7 0%, #f6f6f3 60%, #ffffff 100%); }
+.xp-radio:hover .dot { box-shadow: inset 0 0 0 1px #fde7b3, inset 0 0 0 2px #f8b636; }
+.xp-radio.on .dot::after { content: ''; position: absolute; inset: 3px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #6be06b, #21a121 60%, #0f6a0f); }
+.xp-radio.dis { opacity: .55; cursor: default; }
+
+/* track bar (was a slider) */
+.xp-range { -webkit-appearance: none; appearance: none; width: 100%; height: 24px; margin: 0; background: transparent; cursor: pointer; }
+.xp-range:focus { outline: none; }
+.xp-range::-webkit-slider-runnable-track { height: 4px; background: #ecebe6; border: 1px solid; border-color: #9d9c99 #ffffff #ffffff #9d9c99; border-radius: 1px; }
+.xp-range::-webkit-slider-thumb { -webkit-appearance: none; width: 11px; height: 21px; margin-top: -10px; border: 0; background: center / contain no-repeat
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 11 21'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23ffffff'/%3E%3Cstop offset='1' stop-color='%23d8d6cb'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M.5 1.5a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v13L5.5 20.3.5 14.5z' fill='url(%23g)' stroke='%231c5180'/%3E%3Cpath d='M1.6 1.6h7.8' stroke='%2321a121' stroke-width='1.4'/%3E%3C/svg%3E"); }
+.xp-range:hover::-webkit-slider-thumb { filter: drop-shadow(0 0 1px #f8b636); }
+.xp-range:disabled { opacity: .5; cursor: default; }
+
+/* field: the label above and a plain box (was a floating-label Material field) */
+.xp-field { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.xp-flabel { font-size: 12px; color: var(--xp-text); }
+html.style-xp .xp-field > input, html.style-xp .xp-field > textarea { height: 23px; padding: 2px 5px; font: 12px Tahoma, sans-serif; box-sizing: border-box; width: 100%; outline: none; }
+.xp-select { -webkit-appearance: none; appearance: none; width: 100%; min-width: 120px; height: 23px; box-sizing: border-box; padding: 2px 24px 2px 5px; cursor: pointer;
+  font: 12px Tahoma, sans-serif; color: var(--xp-text); border: 1px solid #7f9db9; border-radius: 0; outline: none;
+  background: #fff right 1px center / 17px 19px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 17 19'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23dfe8fe'/%3E%3Cstop offset='1' stop-color='%23a7c0f6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='.5' y='.5' width='16' height='18' rx='2' fill='url(%23g)' stroke='%23b3c7f1'/%3E%3Cpath d='M5 8h7l-3.5 4z' fill='%234d6185'/%3E%3C/svg%3E"); }
+.xp-select:focus { border-color: var(--xp-sel); }
+.xp-select:disabled { opacity: .6; cursor: default; }
+.xp-select option { background: #fff; color: #000; }
+
+/* block progress bar (was a wavy indicator) and the hourglass (was a morphing loader) */
+.xp-progress { position: relative; display: block; width: 100%; height: 14px; box-sizing: border-box; padding: 1px; overflow: hidden;
+  border: 1px solid #686868; border-radius: 3px; background: #fff; }
+.xp-progress-bar { display: block; height: 100%; width: 0; transition: width .2s;
+  background: repeating-linear-gradient(90deg, transparent 0 8px, #ffffff 8px 10px), linear-gradient(180deg, #b8f0b8 0%, #2fbd2f 45%, #1d8f1d 100%); }
+.xp-progress.ind .xp-progress-bar { position: absolute; top: 1px; bottom: 1px; height: auto; width: 34px; transition: none; animation: xpMarquee 1.6s linear infinite; }
+@keyframes xpMarquee { from { left: -34px; } to { left: 100%; } }
+.xp-progress.small { width: 46px; height: 12px; overflow: visible; }
+.xp-progress-pct { position: absolute; left: 50%; top: 13px; transform: translateX(-50%); font: bold 11px Tahoma, sans-serif; color: var(--xp-text); white-space: nowrap; }
+.xp-hourglass { font-size: 32px; animation: xpGlass 2s steps(1) infinite; }
+@keyframes xpGlass { 0% { transform: rotate(0); } 50% { transform: rotate(180deg); } }
+html.style-xp .bubble.cf.loading .cf-ico { flex-direction: column; justify-content: center; }
+
+/* the host's granted rights as a plain XP list (were Material chips) */
+html.style-xp .chips { display: flex; flex-direction: column; gap: 2px; }
+html.style-xp .chips .chip { display: flex; align-items: center; gap: 6px; padding: 1px 0; border: 0; border-radius: 0; background: none; font-size: 12px; color: var(--xp-text); }
+html.style-xp .chips .chip m3e-icon { font-size: 16px; }
+
+/* dark XP */
+html.style-xp.xp-dark .xp-check, html.style-xp.xp-dark .xp-radio .dot { border-color: #8a8a8a; background: linear-gradient(135deg, #2a2a2a 0%, #3a3a3a 100%); }
+html.style-xp.xp-dark .xp-check.on { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 11 11'%3E%3Cpath d='M2 5.2l2.2 2.3L9 2.6' fill='none' stroke='%2366dd66' stroke-width='2'/%3E%3C/svg%3E"),
+  linear-gradient(135deg, #2a2a2a 0%, #3a3a3a 100%); background-size: 11px 11px, auto; background-repeat: no-repeat; background-position: center; }
+html.style-xp.xp-dark .xp-range::-webkit-slider-runnable-track { background: #2a2a2a; border-color: #111 #555 #555 #111; }
+html.style-xp.xp-dark .xp-select { background-color: #1e1e1e; border-color: #6a6a6a; }
+html.style-xp.xp-dark .xp-select option { background: #1e1e1e; color: #eee; }
+html.style-xp.xp-dark .xp-progress { background: #1e1e1e; border-color: #555; }
+html.style-xp.xp-dark .xp-progress-bar { background: repeating-linear-gradient(90deg, transparent 0 8px, #1e1e1e 8px 10px), linear-gradient(180deg, #8fe08f 0%, #2fbd2f 45%, #1d8f1d 100%); }
+
+/* a check box next to a title with a small explanation under it sits next to the title */
+html.style-xp label.check:has(> .xp-check) { align-items: flex-start; }
+html.style-xp label.check > .xp-check { margin-top: 3px; }
+/* a select on its own line (e.g. wallpaper placement) */
+.xp-select-box { display: inline-block; min-width: 150px; }

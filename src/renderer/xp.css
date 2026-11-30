@@ -1,0 +1,330 @@
+/* =====================================================================================
+   Windows XP style (test version). Everything here is scoped to html.style-xp, so the
+   Material 3 Expressive look is untouched when it is off. Light = "Luna" blue,
+   dark = black (html.xp-dark). Icons: dist/xp-icons.css (own drawings, scripts/xp-icons.js).
+   ===================================================================================== */
+
+/* the style picker (both styles) */
+.style-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.style-card { all: unset; box-sizing: border-box; display: flex; flex-direction: column; gap: 4px; padding: 10px; cursor: pointer; border-radius: 16px;
+  background: var(--md-sys-color-surface-container-high); outline: 2px solid transparent; transition: outline-color .2s, background .2s; }
+.style-card:hover { background: var(--md-sys-color-surface-container-highest); }
+.style-card.selected { outline-color: var(--md-sys-color-primary); }
+.style-card:focus-visible { outline-color: var(--md-sys-color-primary); }
+.style-name { font-weight: 600; font-size: 13.5px; }
+.style-prev { position: relative; height: 58px; border-radius: 10px; overflow: hidden; display: block; }
+.prev-m3 { background: linear-gradient(135deg, #e8def8, #d0bcff); }
+.prev-m3 i { position: absolute; left: 10px; top: 10px; width: 26px; height: 26px; border-radius: 9px; background: #6750a4; }
+.prev-m3 b { position: absolute; left: 44px; right: 12px; height: 8px; border-radius: 4px; background: #fff; opacity: .9; }
+.prev-m3 b:nth-of-type(1) { top: 13px; } .prev-m3 b:nth-of-type(2) { top: 27px; right: 34px; }
+.prev-xp { background: #ece9d8; border: 1px solid #0831d9; border-radius: 6px 6px 2px 2px; box-sizing: border-box; }
+.prev-xp i { position: absolute; left: 0; right: 0; top: 0; height: 15px; background: linear-gradient(#0997ff, #0053ee 15%, #0050ee 50%, #06f 90%, #003dd7); }
+.prev-xp i::after { content: ''; position: absolute; right: 3px; top: 2px; width: 10px; height: 10px; border-radius: 2px; border: 1px solid #fff; box-sizing: border-box; background: linear-gradient(#e37d63, #c83a16); }
+.prev-xp b { position: absolute; left: 8px; height: 13px; border: 1px solid #003c74; border-radius: 3px; background: linear-gradient(#fff, #ecebe6 85%, #d6d0c5); }
+.prev-xp b:nth-of-type(1) { top: 24px; width: 46px; } .prev-xp b:nth-of-type(2) { top: 24px; left: 60px; width: 30px; }
+.xp-only { display: none; }
+html.style-xp .xp-only { display: block; }
+html.style-xp .m3-only { display: none !important; }
+
+/* ---------------------------------------------------------------- palette ---------- */
+html.style-xp {
+  --xp-face: #ece9d8; --xp-face2: #f4f3ee; --xp-window: #ffffff; --xp-text: #000000; --xp-text2: #4b4b4b;
+  --xp-input: #7f9db9; --xp-btn-border: #003c74; --xp-btn: linear-gradient(180deg, #ffffff 0%, #f4f3ee 45%, #ecebe6 80%, #d6d0c5 100%);
+  --xp-btn-press: linear-gradient(180deg, #d6d0c5 0%, #e3e1d7 30%, #f2f1ec 100%);
+  --xp-hot: #f8b636; --xp-hot2: #fde3a5; --xp-sel: #316ac5; --xp-link: #0033cc; --xp-head: #215dc6;
+  --xp-title: linear-gradient(180deg, #0997ff 0%, #0053ee 8%, #0050ee 40%, #0066ff 88%, #0066ff 93%, #005bff 95%, #003dd7 96%, #003dd7 100%);
+  --xp-title-off: linear-gradient(180deg, #a7bdf3 0%, #7f9ce7 10%, #7a96df 50%, #8aa6eb 90%, #6f8cd8 100%);
+  --xp-title-solid: #0058ee; --xp-frame: #0831d9;
+  --xp-task: linear-gradient(180deg, #7ba2e7 0%, #6375d6 100%);
+  --xp-group: linear-gradient(90deg, #ffffff 0%, #c6d3f7 100%);
+  --xp-tool: linear-gradient(180deg, #fefefd 0%, #f2f1ea 50%, #e3e0d2 100%);
+  --xp-scroll: linear-gradient(90deg, #c8d6fb, #bacdf8 50%, #aec2f2);
+  --xp-close: linear-gradient(180deg, #e9a08b 0%, #e17b5e 15%, #d4562d 50%, #c8401b 85%, #b9300e 100%);
+  --xp-cap: linear-gradient(180deg, #5a95ff 0%, #2f6ff2 40%, #1f5de6 60%, #3a7cf8 100%);
+
+  /* Material tokens -> XP colours (m3e components read these) */
+  --md-sys-color-primary: #0054e3; --md-sys-color-on-primary: #ffffff;
+  --md-sys-color-primary-container: #d6e2fb; --md-sys-color-on-primary-container: #0a246a;
+  --md-sys-color-secondary: #3d5a99; --md-sys-color-secondary-container: #dfe7f8; --md-sys-color-on-secondary-container: #0a246a;
+  --md-sys-color-tertiary: #2e8b2e; --md-sys-color-tertiary-container: #dff2d8; --md-sys-color-on-tertiary-container: #133d13;
+  --md-sys-color-surface: #ece9d8; --md-sys-color-surface-dim: #dcd8c6; --md-sys-color-surface-bright: #ffffff;
+  --md-sys-color-surface-container-lowest: #ffffff; --md-sys-color-surface-container-low: #f4f3ee; --md-sys-color-surface-container: #ece9d8;
+  --md-sys-color-surface-container-high: #ffffff; --md-sys-color-surface-container-highest: #f4f3ee;
+  --md-sys-color-on-surface: #000000; --md-sys-color-on-surface-variant: #4b4b4b;
+  --md-sys-color-outline: #7f9db9; --md-sys-color-outline-variant: #c9c5b2;
+  --md-sys-color-inverse-surface: #ffffe1; --md-sys-color-inverse-on-surface: #000000; --md-sys-color-inverse-primary: #0054e3;
+  --md-sys-color-error: #c00000; --md-sys-color-on-error: #ffffff; --md-sys-color-error-container: #ffd9d4; --md-sys-color-on-error-container: #6a0000;
+  /* square-ish XP shapes */
+  --md-sys-shape-corner-extra-small: 2px; --md-sys-shape-corner-small: 3px; --md-sys-shape-corner-medium: 3px; --md-sys-shape-corner-large: 4px;
+  --md-sys-shape-corner-large-increased: 4px; --md-sys-shape-corner-extra-large: 6px; --md-sys-shape-corner-extra-large-increased: 6px;
+  --md-sys-shape-corner-extra-extra-large: 6px; --md-sys-shape-corner-full: 3px;
+  --md-sys-shape-corner-value-extra-small: 2px; --md-sys-shape-corner-value-small: 3px; --md-sys-shape-corner-value-medium: 3px;
+  --md-sys-shape-corner-value-large: 4px; --md-sys-shape-corner-value-extra-large: 6px; --md-sys-shape-corner-value-extra-extra-large: 6px;
+}
+html.style-xp.xp-dark {
+  --xp-face: #2b2b2b; --xp-face2: #333333; --xp-window: #1e1e1e; --xp-text: #ececec; --xp-text2: #b5b5b5;
+  --xp-input: #6a6a6a; --xp-btn-border: #000000; --xp-btn: linear-gradient(180deg, #5c5c5c 0%, #474747 45%, #3a3a3a 80%, #2a2a2a 100%);
+  --xp-btn-press: linear-gradient(180deg, #232323 0%, #2f2f2f 40%, #3d3d3d 100%);
+  --xp-hot: #ff9d2e; --xp-hot2: #8a5a1a; --xp-sel: #3d6fb5; --xp-link: #9cc3ff; --xp-head: #9cc3ff;
+  --xp-title: linear-gradient(180deg, #6b6b6b 0%, #3a3a3a 8%, #202020 45%, #000000 55%, #141414 90%, #2e2e2e 100%);
+  --xp-title-off: linear-gradient(180deg, #5a5a5a 0%, #3c3c3c 50%, #2c2c2c 100%);
+  --xp-title-solid: #1a1a1a; --xp-frame: #000000;
+  --xp-task: linear-gradient(180deg, #3d3d3d 0%, #1f1f1f 100%);
+  --xp-group: linear-gradient(90deg, #4a4a4a 0%, #2c2c2c 100%);
+  --xp-tool: linear-gradient(180deg, #474747 0%, #383838 50%, #2c2c2c 100%);
+  --xp-scroll: linear-gradient(90deg, #5a5a5a, #4b4b4b 50%, #404040);
+  --xp-cap: linear-gradient(180deg, #6a6a6a 0%, #3b3b3b 45%, #262626 60%, #4a4a4a 100%);
+
+  --md-sys-color-primary: #6fa4ff; --md-sys-color-on-primary: #000000;
+  --md-sys-color-primary-container: #24406e; --md-sys-color-on-primary-container: #d6e4ff;
+  --md-sys-color-secondary: #9fb4d9; --md-sys-color-secondary-container: #34465f; --md-sys-color-on-secondary-container: #dbe6ff;
+  --md-sys-color-tertiary: #7cc87c; --md-sys-color-tertiary-container: #234423; --md-sys-color-on-tertiary-container: #cdf2cd;
+  --md-sys-color-surface: #2b2b2b; --md-sys-color-surface-dim: #1c1c1c; --md-sys-color-surface-bright: #3a3a3a;
+  --md-sys-color-surface-container-lowest: #161616; --md-sys-color-surface-container-low: #262626; --md-sys-color-surface-container: #2b2b2b;
+  --md-sys-color-surface-container-high: #1e1e1e; --md-sys-color-surface-container-highest: #333333;
+  --md-sys-color-on-surface: #ececec; --md-sys-color-on-surface-variant: #b5b5b5;
+  --md-sys-color-outline: #6a6a6a; --md-sys-color-outline-variant: #454545;
+  --md-sys-color-inverse-surface: #3b3b2a; --md-sys-color-inverse-on-surface: #ffffe1; --md-sys-color-inverse-primary: #6fa4ff;
+  --md-sys-color-error: #ff6b5b; --md-sys-color-on-error: #000000; --md-sys-color-error-container: #5c1a12; --md-sys-color-on-error-container: #ffd9d4;
+}
+
+/* ---------------------------------------------------------------- base -------------- */
+html.style-xp body, html.style-xp m3e-theme, html.style-xp button, html.style-xp input, html.style-xp textarea, html.style-xp select {
+  font-family: Tahoma, "Segoe UI", Verdana, sans-serif;
+}
+html.style-xp m3e-theme { background: var(--xp-face); color: var(--xp-text); transition: none; }
+html.style-xp body.has-bg m3e-theme { background: transparent; }
+html.style-xp h4 { color: var(--xp-head); font-size: 12px; font-weight: 700; margin: 14px 0 4px; padding-bottom: 3px;
+  border-bottom: 1px solid; border-image: linear-gradient(90deg, var(--xp-head), transparent) 1; }
+html.style-xp .muted { color: var(--xp-text2); }
+/* XP never animates much */
+html.style-xp *, html.style-xp *::before, html.style-xp *::after { transition-duration: .08s !important; }
+html.style-xp .badge > m3e-shape, html.style-xp .pp-badge > m3e-shape, html.style-xp .tm-badge > m3e-shape { display: none; }
+html.style-xp .badge > m3e-icon, html.style-xp .pp-badge > m3e-icon, html.style-xp .tm-badge > m3e-icon { font-size: 32px; }
+html.style-xp m3e-icon { --m3e-icon-size: 1em; }
+html.style-xp [disabled] m3e-icon, html.style-xp m3e-icon[disabled] { filter: grayscale(1) opacity(.5); }
+
+/* scrollbars */
+html.style-xp ::-webkit-scrollbar { width: 16px; height: 16px; background: var(--xp-face2); }
+html.style-xp ::-webkit-scrollbar-thumb { background: var(--xp-scroll); border: 1px solid #fff; border-radius: 3px; box-shadow: inset 0 0 0 1px #9fb5e8; }
+html.style-xp.xp-dark ::-webkit-scrollbar-thumb { border-color: #555; box-shadow: inset 0 0 0 1px #222; }
+html.style-xp ::-webkit-scrollbar-corner { background: var(--xp-face); }
+
+/* ---------------------------------------------------------------- title bar ---------- */
+html.style-xp .titlebar { background: var(--xp-title); color: #fff; border-bottom: 1px solid var(--xp-frame); }
+html.style-xp body.win-blur .titlebar { background: var(--xp-title-off); }
+html.style-xp .tb-app-title { color: #fff !important; font: bold 13px "Trebuchet MS", Tahoma, sans-serif; text-shadow: 1px 1px 0 #0a1f6d; letter-spacing: 0; }
+html.style-xp.xp-dark .tb-app-title { text-shadow: 1px 1px 0 #000; }
+html.style-xp .win-ctl { align-items: center; gap: 2px; padding-right: 5px; }
+html.style-xp .wc { width: 22px !important; height: 22px !important; min-width: 22px; padding: 0; border-radius: 3px; border: 1px solid #fff; box-sizing: border-box;
+  background: var(--xp-cap); color: #fff !important; box-shadow: inset -1px -1px 2px rgba(0, 0, 0, .25); }
+html.style-xp .wc::before { display: none; }
+html.style-xp .wc m3e-icon { display: none; }
+html.style-xp .wc::after { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font: bold 13px/1 Tahoma, sans-serif; }
+html.style-xp #winMin::after { content: ''; inset: auto 6px 5px 6px; height: 3px; background: #fff; }
+html.style-xp #winMax::after { content: ''; inset: 5px; border: 1px solid #fff; border-top-width: 3px; }
+html.style-xp .wc.close::after, html.style-xp #winClose::after { content: '\2715'; font-size: 13px; }
+html.style-xp .wc.close, html.style-xp #winClose { background: var(--xp-close); }
+html.style-xp .wc:hover { filter: brightness(1.18); }
+html.style-xp .wc:active { filter: brightness(.85); }
+html.style-xp body.win-blur .wc { opacity: .75; }
+html.style-xp .test-badge { background: #ffffe1; color: #000; border: 1px solid #000; border-radius: 3px; }
+
+/* ---------------------------------------------------------------- top bar / panes ----- */
+html.style-xp .topbar { background: var(--xp-tool); border-bottom: 1px solid #b4b0a0; padding-top: 6px; padding-bottom: 6px; }
+html.style-xp.xp-dark .topbar { border-bottom-color: #111; }
+html.style-xp .id-chip { background: var(--xp-window); border: 1px solid var(--xp-input); border-radius: 0; color: var(--xp-text); box-shadow: inset 1px 1px 0 rgba(0, 0, 0, .08); }
+html.style-xp .pane { --m3e-filled-card-container-color: var(--xp-window); --m3e-card-shape: 4px; --m3e-card-padding: 0;
+  border: 1px solid #8fa8db; border-radius: 4px; box-shadow: 2px 2px 6px rgba(0, 0, 0, .15); overflow: hidden; }
+html.style-xp.xp-dark .pane { border-color: #000; }
+html.style-xp .pane-head { background: var(--xp-group); padding: 8px 12px; border-bottom: 1px solid #b6c6ee; }
+html.style-xp.xp-dark .pane-head { border-bottom-color: #111; }
+html.style-xp .pane-title { font-size: 13px; font-weight: 700; color: var(--xp-head); }
+html.style-xp .pane-sub { font-size: 11px; color: var(--xp-text2); }
+html.style-xp .pane-body { padding: 12px 14px 14px; }
+html.style-xp .pane-head .badge { width: 36px; height: 36px; display: grid; place-items: center; }
+html.style-xp body.has-bg .pane { --m3e-filled-card-container-color: color-mix(in srgb, var(--xp-window) 88%, transparent); border-radius: 4px; --m3e-card-shape: 4px; }
+html.style-xp body.has-bg .topbar { background: var(--xp-tool); backdrop-filter: none; }
+html.style-xp body.has-bg .titlebar { background: var(--xp-title); backdrop-filter: none; }
+
+/* ---------------------------------------------------------------- buttons ------------- */
+html.style-xp m3e-button {
+  --m3e-filled-button-container-color: transparent; --m3e-tonal-button-container-color: transparent; --m3e-elevated-button-container-color: transparent;
+  --m3e-outlined-button-outline-color: transparent; --m3e-text-button-container-color: transparent;
+  --m3e-filled-button-label-text-color: var(--xp-text); --m3e-tonal-button-label-text-color: var(--xp-text); --m3e-elevated-button-label-text-color: var(--xp-text);
+  --m3e-outlined-button-label-text-color: var(--xp-text); --m3e-text-button-label-text-color: var(--xp-text);
+  --m3e-filled-button-icon-color: var(--xp-text); --m3e-tonal-button-icon-color: var(--xp-text); --m3e-text-button-icon-color: var(--xp-text); --m3e-outlined-button-icon-color: var(--xp-text);
+  --m3e-button-shape-round: 3px; --m3e-button-shape-square: 3px; --m3e-button-selected-shape-round: 3px; --m3e-button-selected-shape-square: 3px;
+  --m3e-button-container-elevation: none; --m3e-ripple-color: transparent;
+  border: 1px solid var(--xp-btn-border); border-radius: 3px; background: var(--xp-btn); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .55);
+  min-width: 75px; font-size: 12px; font-weight: 400;
+}
+html.style-xp.xp-dark m3e-button { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08); }
+html.style-xp m3e-button:hover:not([disabled]) { box-shadow: inset 0 0 0 2px var(--xp-hot2), inset 0 -2px 0 2px var(--xp-hot); }
+html.style-xp m3e-button:active:not([disabled]) { background: var(--xp-btn-press); }
+html.style-xp m3e-button:focus-visible { outline: 1px dotted var(--xp-text); outline-offset: -4px; }
+html.style-xp m3e-button[variant="filled"] { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .55), 0 0 0 1px #4a7fd8; } /* the default button in XP has a blue ring */
+html.style-xp m3e-button[disabled] { border-color: #c9c7ba; opacity: .7; }
+html.style-xp m3e-button.danger, html.style-xp m3e-button.danger-text { --m3e-filled-button-label-text-color: #a00000; --m3e-text-button-label-text-color: #a00000; }
+
+/* toolbar-like icon buttons: flat, a raised frame on hover, pressed when selected */
+html.style-xp m3e-icon-button {
+  --m3e-icon-button-container-color: transparent; --m3e-standard-icon-button-container-color: transparent; --m3e-filled-icon-button-container-color: transparent;
+  --m3e-tonal-icon-button-container-color: transparent; --m3e-outlined-icon-button-outline-color: transparent;
+  --m3e-icon-button-selected-container-color: transparent; --m3e-standard-icon-button-selected-container-color: transparent;
+  --m3e-filled-icon-button-selected-container-color: transparent; --m3e-tonal-icon-button-selected-container-color: transparent;
+  --m3e-icon-button-shape-round: 3px; --m3e-icon-button-shape-square: 3px; --m3e-icon-button-selected-shape-round: 3px; --m3e-icon-button-selected-shape-square: 3px;
+  --m3e-standard-icon-button-icon-color: var(--xp-text); --m3e-filled-icon-button-icon-color: var(--xp-text); --m3e-tonal-icon-button-icon-color: var(--xp-text);
+  --m3e-ripple-color: transparent; border-radius: 3px; border: 1px solid transparent;
+}
+html.style-xp m3e-icon-button:hover:not([disabled]) { border-color: #c2bfaf; background: linear-gradient(#ffffff, #ecebe3); }
+html.style-xp.xp-dark m3e-icon-button:hover:not([disabled]) { border-color: #111; background: linear-gradient(#555, #3a3a3a); }
+html.style-xp m3e-icon-button[selected] { border-color: #a5a294; background: #e3e1d6; box-shadow: inset 1px 1px 2px rgba(0, 0, 0, .25); }
+html.style-xp.xp-dark m3e-icon-button[selected] { border-color: #000; background: #1d1d1d; }
+html.style-xp m3e-icon-button[variant="filled"], html.style-xp m3e-icon-button[variant="tonal"] { border-color: var(--xp-btn-border); background: var(--xp-btn); }
+
+/* ---------------------------------------------------------------- fields ---------------- */
+html.style-xp m3e-form-field { --m3e-form-field-container-color: var(--xp-window); --m3e-form-field-container-shape: 0; --m3e-outlined-form-field-container-shape: 0;
+  --m3e-form-field-outline-color: var(--xp-input); --m3e-select-container-shape: 0; }
+html.style-xp :is(input[type="text"], input[type="password"], input[type="number"], textarea, .chat-field):not(m3e-form-field *) {
+  border: 1px solid var(--xp-input) !important; border-radius: 0 !important; background: var(--xp-window) !important; color: var(--xp-text) !important; box-shadow: none !important; }
+html.style-xp .chat-field:focus { border-color: var(--xp-sel) !important; }
+html.style-xp m3e-checkbox { --m3e-checkbox-container-shape: 0; --m3e-checkbox-unselected-outline-color: #1c5180; --m3e-checkbox-selected-container-color: var(--xp-window);
+  --m3e-checkbox-selected-icon-color: #21a121; --m3e-checkbox-unselected-outline-thickness: 1px; --m3e-ripple-color: transparent; }
+html.style-xp m3e-checkbox[checked] { outline: 1px solid #1c5180; outline-offset: -11px; }
+html.style-xp m3e-switch { --m3e-switch-track-shape: 3px; --m3e-switch-handle-shape: 2px; --m3e-switch-state-layer-shape: 3px;
+  --m3e-switch-selected-track-color: #2f71cd; --m3e-switch-selected-handle-color: #ffffff; --m3e-switch-selected-icon-color: #2f71cd;
+  --m3e-switch-unselected-track-color: var(--xp-window); --m3e-switch-track-outline-color: var(--xp-input); --m3e-switch-unselected-handle-color: #8a877f; }
+html.style-xp m3e-slider { --m3e-slider-active-track-color: #2f71cd; --m3e-slider-inactive-track-color: #d6d3c6; --m3e-slider-thumb-color: #3a8a28;
+  --m3e-slider-thumb-shape: 2px; --m3e-slider-label-container-color: #ffffe1; --m3e-slider-label-color: #000; }
+html.style-xp.xp-dark m3e-slider { --m3e-slider-inactive-track-color: #4a4a4a; }
+html.style-xp m3e-segmented-button { --m3e-segmented-button-outline-color: #919b9c; --m3e-segmented-button-selected-container-color: var(--xp-window);
+  --m3e-segmented-button-selected-label-text-color: var(--xp-text); --m3e-segmented-button-unselected-label-text-color: var(--xp-text);
+  --m3e-segmented-button-selected-icon-color: var(--xp-text); --m3e-segmented-button-start-shape: 3px; --m3e-segmented-button-end-shape: 3px;
+  background: var(--xp-btn); border-radius: 3px; }
+html.style-xp m3e-segmented-button m3e-button-segment[checked] { box-shadow: inset 0 3px 0 var(--xp-hot); }
+html.style-xp m3e-linear-progress-indicator { --m3e-progress-indicator-color: #2fbd2f; --m3e-progress-indicator-track-color: var(--xp-window); --m3e-linear-progress-indicator-shape: 2px;
+  border: 1px solid #686868; border-radius: 3px; padding: 1px; }
+
+/* ---------------------------------------------------------------- dialogs (XP windows) -- */
+html.style-xp m3e-dialog { --md-sys-measurement-space300: 12px; --md-sys-measurement-space200: 8px; --m3e-dialog-shape: 8px 8px 3px 3px; --m3e-dialog-container-color: var(--xp-face); --m3e-dialog-header-container-color: var(--xp-title-solid);
+  --m3e-dialog-header-color: #ffffff; --m3e-dialog-header-font-size: 13px; --m3e-dialog-header-font-weight: 700; --m3e-dialog-scrim-opacity: .25;
+  --m3e-standard-icon-button-icon-color: #ffffff; }
+html.style-xp m3e-dialog [slot="header"] { color: #fff; font: bold 13px "Trebuchet MS", Tahoma, sans-serif; text-shadow: 1px 1px 0 rgba(0, 0, 0, .55); }
+
+/* ⚙: the categories as an XP task pane */
+html.style-xp .set-nav { background: var(--xp-task); padding: 8px 6px; border-radius: 4px; }
+html.style-xp .set-nav button { color: #fff; font-size: 12px; font-weight: 700; border-radius: 3px; padding: 7px 10px; gap: 8px; }
+html.style-xp .set-nav button:hover { background: rgba(255, 255, 255, .18); text-decoration: underline; }
+html.style-xp .set-nav .nav-pill { background: rgba(255, 255, 255, .95); border-radius: 3px; box-shadow: 0 1px 2px rgba(0, 0, 0, .3); }
+html.style-xp.xp-dark .set-nav .nav-pill { background: #4a4a4a; }
+html.style-xp .set-nav button.active { color: var(--xp-head); text-decoration: none; }
+html.style-xp .set-nav button.active m3e-icon { transform: none; }
+html.style-xp .set-nav button m3e-icon { font-size: 22px; }
+html.style-xp :is(.storage-row, .lab-card, .trusted-item, .upd-card, .about-info, .pp-who, .pp-items, .style-card) {
+  background: var(--xp-window); border: 1px solid #c9c5b2; border-radius: 3px; }
+html.style-xp.xp-dark :is(.storage-row, .lab-card, .trusted-item, .upd-card, .about-info, .pp-who, .pp-items, .style-card) { border-color: #454545; }
+html.style-xp .style-card.selected { outline: 2px solid var(--xp-sel); outline-offset: -1px; background: #e8eefc; }
+html.style-xp.xp-dark .style-card.selected { background: #26354d; }
+html.style-xp .upd-card[data-state="available"], html.style-xp .upd-card[data-state="downloading"] { background: #fffbd8; border-color: #c9b25a; color: var(--xp-text); }
+html.style-xp.xp-dark .upd-card[data-state="available"], html.style-xp.xp-dark .upd-card[data-state="downloading"] { background: #3b3820; border-color: #6d6330; }
+html.style-xp .upd-card[data-state="available"] .upd-ico { background: none; border-radius: 0; }
+html.style-xp .lab-card > m3e-icon, html.style-xp .storage-row > m3e-icon { font-size: 28px; }
+
+/* ---------------------------------------------------------------- remote session -------- */
+html.style-xp .toolbar { background: var(--xp-tool); border-bottom: 1px solid #a5a294; color: var(--xp-text); padding: 3px 8px; }
+html.style-xp.xp-dark .toolbar { border-bottom-color: #000; }
+html.style-xp .toolbar m3e-icon-button m3e-icon { font-size: 22px; }
+html.style-xp .tb-group + .tb-group { border-left: 1px solid #c9c5b2; box-shadow: -1px 0 0 #fff; }
+html.style-xp.xp-dark .tb-group + .tb-group { border-left-color: #1a1a1a; box-shadow: -1px 0 0 #4a4a4a; }
+html.style-xp .tb-fold { border-radius: 3px; }
+html.style-xp .tb-group.folded .tb-fold { background: var(--xp-btn); border: 1px solid #a5a294; border-radius: 3px; color: var(--xp-text); }
+html.style-xp .tb-info, html.style-xp .tb-ping { color: var(--xp-text2); font-size: 11px; }
+html.style-xp #drawBar { background: var(--xp-tool); border: 1px solid #a5a294; border-radius: 4px; box-shadow: 2px 2px 6px rgba(0, 0, 0, .3); }
+
+/* ---------------------------------------------------------------- chat (Messenger-ish) --- */
+html.style-xp .chat { border-radius: 8px 8px 3px 3px; border: 1px solid var(--xp-frame); background: var(--xp-face); box-shadow: 3px 3px 10px rgba(0, 0, 0, .35); }
+html.style-xp .chat-head { background: var(--xp-title); color: #fff; padding: 6px 6px 6px 10px; }
+html.style-xp .chat-title { color: #fff; font: bold 13px "Trebuchet MS", Tahoma, sans-serif; text-shadow: 1px 1px 0 rgba(0, 0, 0, .5); }
+html.style-xp .chat-sub { color: #dbe6ff; }
+html.style-xp .chat-head .badge { width: 26px; height: 26px; }
+html.style-xp .chat-head .badge > m3e-icon { font-size: 22px; }
+html.style-xp .chat-head m3e-icon-button:hover { background: rgba(255, 255, 255, .2); border-color: rgba(255, 255, 255, .5); }
+html.style-xp .chat-list { background: var(--xp-window); border-bottom: 1px solid #c9c5b2; }
+html.style-xp .bubble { border-radius: 3px !important; animation: none; font-size: 12px; }
+html.style-xp .bubble.mine { background: #e5eeff; color: #000; border: 1px solid #9db9eb; }
+html.style-xp .bubble.theirs { background: #f4f3ee; color: #000; border: 1px solid #d0cdbd; }
+html.style-xp.xp-dark .bubble.mine { background: #24406e; color: #eee; border-color: #3d6fb5; }
+html.style-xp.xp-dark .bubble.theirs { background: #333; color: #eee; border-color: #4a4a4a; }
+html.style-xp .chat-sys { border-radius: 3px; background: #ffffe1; color: #000; border: 1px solid #c9c38a; }
+html.style-xp .chat-empty-badge > m3e-icon { font-size: 48px; }
+html.style-xp .cf-ico { background: none !important; }
+html.style-xp .cf-ico m3e-icon { font-size: 32px; }
+html.style-xp .cf-warn { border-radius: 2px; background: #ffffe1; color: #000; border: 1px solid #c9b25a; }
+html.style-xp .cf-bar { background: var(--xp-window); border: 1px solid #686868; border-radius: 2px; height: 8px; }
+html.style-xp .cf-bar > span { background: repeating-linear-gradient(90deg, #2fbd2f 0 7px, transparent 7px 9px); border-radius: 0; }
+html.style-xp .chat-drop { border-radius: 3px; border: 2px dashed var(--xp-sel); background: rgba(198, 211, 247, .9); color: #0a246a; }
+
+/* ---------------------------------------------------------------- balloons -------------- */
+html.style-xp .toast { background: #ffffe1; color: #000; border: 1px solid #000; border-radius: 6px; box-shadow: 2px 2px 6px rgba(0, 0, 0, .35); animation: none; font-size: 12px; }
+html.style-xp .toast-ico { background: none !important; }
+html.style-xp .toast-ico m3e-icon { font-size: 26px; }
+html.style-xp .toast-x { color: #000; }
+html.style-xp .m3-tip { background: #ffffe1 !important; color: #000 !important; border: 1px solid #000 !important; border-radius: 0 !important; box-shadow: 2px 2px 4px rgba(0, 0, 0, .3) !important; font-size: 11px !important; }
+
+/* ---------------------------------------------------------------- host popups ----------- */
+html.style-xp body.popup .popup-root { background: var(--xp-face); color: var(--xp-text); border: 1px solid var(--xp-frame); box-sizing: border-box; }
+html.style-xp .pp-card { gap: 8px; padding: 0 12px 12px; animation: none; }
+html.style-xp .pp-card > * { animation: none; }
+html.style-xp .pp-head { margin: 0 -12px; padding: 6px 10px; background: var(--xp-title); color: #fff; }
+html.style-xp .pp-head b { color: #fff; font: bold 13px "Trebuchet MS", Tahoma, sans-serif; text-shadow: 1px 1px 0 rgba(0, 0, 0, .5); }
+html.style-xp .pp-head small { color: #dbe6ff !important; }
+html.style-xp .pp-badge { width: 30px; height: 30px; display: grid; place-items: center; animation: none; }
+html.style-xp .pp-badge > m3e-icon { font-size: 26px; }
+html.style-xp .qr-msg { border-radius: 3px; background: var(--xp-window); border: 1px solid #c9c5b2; }
+html.style-xp .qr-msg.mine { background: #e5eeff; color: #000; border-color: #9db9eb; }
+/* tray menu as an XP context menu */
+html.style-xp .tm { border-radius: 0; padding: 3px; gap: 2px; background: var(--xp-window); border: 1px solid #848484; box-shadow: 2px 2px 4px rgba(0, 0, 0, .4); animation: none; }
+html.style-xp .tm-head { background: var(--xp-title); color: #fff; padding: 6px 8px; margin: -3px -3px 2px; }
+html.style-xp .tm-head b { color: #fff; }
+html.style-xp .tm-head small { color: #dbe6ff; }
+html.style-xp .tm-id { border-radius: 0; background: var(--xp-face2); }
+html.style-xp .tm-item { border-radius: 0; height: 26px; font-size: 12px; }
+html.style-xp .tm-item:hover { background: var(--xp-sel); color: #fff; border-radius: 0; }
+html.style-xp .tm-item:hover m3e-icon { filter: brightness(1.1); }
+
+/* ---------------------------------------------------------------- fine-tuning ----------- */
+/* thin XP track with a small block thumb */
+html.style-xp m3e-slider { --m3e-slider-extra-small-track-height: 4px; --m3e-slider-small-track-height: 4px; --m3e-slider-medium-track-height: 4px;
+  --m3e-slider-extra-small-active-track-shape: 1px; --m3e-slider-extra-small-inactive-active-track-start-shape: 1px; --m3e-slider-extra-small-inactive-track-end-shape: 1px;
+  --m3e-slider-thumb-width: 8px; --m3e-slider-thumb-pressed-width: 8px; --m3e-slider-thumb-padding: 2px; --m3e-slider-tick-size: 0px; }
+/* buttons in a dialog's action row: m3e paints no host background there, so use the container colour */
+html.style-xp m3e-dialog [slot="actions"] m3e-button { --m3e-filled-button-container-color: #ecebe6; --m3e-tonal-button-container-color: #ecebe6;
+  --m3e-text-button-container-color: #ecebe6; --m3e-elevated-button-container-color: #ecebe6; --m3e-outlined-button-outline-color: var(--xp-btn-border);
+  --m3e-outlined-button-container-color: #ecebe6; }
+html.style-xp.xp-dark m3e-dialog [slot="actions"] m3e-button { --m3e-filled-button-container-color: #3f3f3f; --m3e-tonal-button-container-color: #3f3f3f;
+  --m3e-text-button-container-color: #3f3f3f; --m3e-elevated-button-container-color: #3f3f3f; --m3e-outlined-button-container-color: #3f3f3f; }
+html.style-xp.xp-dark :is(m3e-button.danger, m3e-button.danger-text, #tbEnd) { --m3e-filled-button-label-text-color: #ff8a7a; --m3e-text-button-label-text-color: #ff8a7a;
+  --m3e-tonal-button-label-text-color: #ff8a7a; }
+html.style-xp #tbEnd { --m3e-filled-button-label-text-color: #a00000; --m3e-tonal-button-label-text-color: #a00000; }
+html.style-xp.xp-dark #tbEnd { --m3e-filled-button-label-text-color: #ff8a7a; --m3e-tonal-button-label-text-color: #ff8a7a; }
+html.style-xp .bg-thumb { border-radius: 0; box-shadow: inset 0 0 0 1px var(--xp-input); }
+html.style-xp .bg-thumb > m3e-icon { font-size: 32px; }
+html.style-xp .swatch { border-radius: 2px; }
+html.style-xp .about-logo { filter: drop-shadow(1px 2px 2px rgba(0, 0, 0, .3)); }
+html.style-xp .stage-overlay m3e-loading-indicator { --m3e-loading-indicator-active-indicator-color: #2fbd2f; --m3e-loading-indicator-contained-container-color: transparent; --m3e-loading-indicator-contained-active-indicator-color: #2fbd2f; }
+/* m3e changes the label colour on focus / hover / press (white on filled): keep it XP black (or light in the dark theme) */
+html.style-xp m3e-button { --_xpl: var(--xp-text);
+  --m3e-filled-button-focus-label-text-color: var(--_xpl); --m3e-filled-button-hover-label-text-color: var(--_xpl); --m3e-filled-button-pressed-label-text-color: var(--_xpl);
+  --m3e-filled-button-focus-icon-color: var(--_xpl); --m3e-filled-button-hover-icon-color: var(--_xpl); --m3e-filled-button-pressed-icon-color: var(--_xpl);
+  --m3e-tonal-button-focus-label-text-color: var(--_xpl); --m3e-tonal-button-hover-label-text-color: var(--_xpl); --m3e-tonal-button-pressed-label-text-color: var(--_xpl);
+  --m3e-text-button-focus-label-text-color: var(--_xpl); --m3e-text-button-hover-label-text-color: var(--_xpl); --m3e-text-button-pressed-label-text-color: var(--_xpl);
+  --m3e-outlined-button-focus-label-text-color: var(--_xpl); --m3e-outlined-button-hover-label-text-color: var(--_xpl); --m3e-outlined-button-pressed-label-text-color: var(--_xpl);
+  --m3e-filled-button-focus-state-layer-color: transparent; --m3e-filled-button-hover-state-layer-color: transparent; --m3e-filled-button-pressed-state-layer-color: transparent; }
+html.style-xp :is(m3e-button.danger, m3e-button.danger-text, #tbEnd) { --_xpl: #a00000; }
+html.style-xp.xp-dark :is(m3e-button.danger, m3e-button.danger-text, #tbEnd) { --_xpl: #ff8a7a; }
+
+/* "Windows XP TEST" in the style picker: the XP look is new and still being checked */
+.style-test { display: inline-block; margin-left: 4px; padding: 0 5px; border-radius: 4px; font-size: 10px; font-weight: 800; letter-spacing: .06em;
+  vertical-align: middle; line-height: 15px; background: #ffb4a9; color: #690005; }
+html.style-xp .style-test { background: #ffffe1; color: #000; border: 1px solid #000; border-radius: 2px; }

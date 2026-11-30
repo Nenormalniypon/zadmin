@@ -1,0 +1,14 @@
+node_modules/
+src/renderer/dist/
+dist/
+out/
+*.log
+release/
+build/files.nsh
+build/files-info.nsh
+
+# personal screenshots of problems (not part of the program)
+problem/
+
+# Valve steam_api64.dll is copied here from node_modules/steamworks.js at build time (scripts/steam-api.js)
+vendor/
