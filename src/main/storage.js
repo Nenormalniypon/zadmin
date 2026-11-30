@@ -8,7 +8,7 @@ const os = require('os');
 const { spawn } = require('child_process');
 const { app, session } = require('electron');
 
-const CACHE_NAME = 'zacache'; // must match $TEMP\zacache in build/zadmin-launcher.nsi
+const CACHE_NAME = 'zacache'; // must match the cache folder written by scripts/pack-launcher.js into the launcher
 const EXE = process.platform === 'win32' ? 'cloudflared.exe' : 'cloudflared';
 
 const cacheDir = () => path.join(os.tmpdir(), CACHE_NAME);

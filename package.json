@@ -55,7 +55,7 @@
     "win": {
       "target": [
         {
-          "target": "nsis",
+          "target": "dir",
           "arch": [
             "x64"
           ]
@@ -64,17 +64,10 @@
       "icon": "assets/icon.ico",
       "signAndEditExecutable": true
     },
-    "nsis": {
-      "script": "build/zadmin-launcher.nsi",
-      "artifactName": "ZAdmin-Portable-${version}.exe",
-      "differentialPackage": false,
-      "oneClick": true,
-      "perMachine": false
-    },
     "electronLanguages": [
       "ru",
       "en-US"
     ],
-    "artifactBuildStarted": "scripts/launcher-files.js"
+    "artifactName": "ZAdmin-Portable-${version}.exe"
   }
 }

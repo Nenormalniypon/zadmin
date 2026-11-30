@@ -4,8 +4,6 @@ dist/
 out/
 *.log
 release/
-build/files.nsh
-build/files-info.nsh
 
 # personal screenshots of problems (not part of the program)
 problem/

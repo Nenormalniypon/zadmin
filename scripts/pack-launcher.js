@@ -18,7 +18,7 @@ const product = pkg.build.productName;
 const test = pkg.name !== 'z-admin';
 const appDir = path.join(root, 'release', 'win-unpacked');
 const exeName = `${product}.exe`;
-const outName = (pkg.build.nsis && pkg.build.nsis.artifactName ? pkg.build.nsis.artifactName : `${product.replace(/\s+/g, '')}-Portable-\${version}.exe`).replace('${version}', pkg.version);
+const outName = (pkg.build.artifactName ? pkg.build.artifactName : `${product.replace(/\s+/g, '')}-Portable-\${version}.exe`).replace('${version}', pkg.version);
 const out = path.join(root, 'release', outName);
 
 function walk(dir, base = dir, list = []) {
