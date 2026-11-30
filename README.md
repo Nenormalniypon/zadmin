@@ -39,7 +39,7 @@ Get-FileHash .\ZAdmin-Portable.exe -Algorithm SHA256
 
 ## Сборка из исходников
 
-Нужны Windows 10/11 x64, Node.js 22 или новее и git.
+Нужны Windows 10/11 x64, Node.js 22.15 или новее, git, [Rust](https://rustup.rs) (stable, MSVC) и Visual Studio Build Tools с Windows SDK (для загрузчика: компилятор C и rc.exe).
 
 ```
 git clone https://github.com/Nenormalniypon/zadmin.git
@@ -51,7 +51,7 @@ npm run dist       # portable exe в папке release
 
 Если `npm ci` запускался с `--ignore-scripts`, Electron нужно докачать: `node node_modules/electron/install.js`.
 
-`npm run dist` собирает свой лаунчер (build/zadmin-launcher.nsi) и в конце проверяет, что модули ввода работают в собранном exe (scripts/check-package.js). Библиотека Steam `steam_api64.dll` в репозитории не хранится: при сборке она копируется из npm-пакета steamworks.js с проверкой SHA-256 (scripts/steam-api.js).
+`npm run dist` собирает программу в `release/win-unpacked`, затем свой загрузчик на Rust (папка `launcher`) и склеивает их в один exe (scripts/pack-launcher.js): программа сжата zstd и при первом запуске распаковывается в `%TEMP%\zacache` с окном прогресса. В конце проверяется, что модули ввода работают в собранной программе (scripts/check-package.js). Библиотека Steam `steam_api64.dll` в репозитории не хранится: при сборке она копируется из npm-пакета steamworks.js с проверкой SHA-256 (scripts/steam-api.js).
 
 ### Где что лежит
 
@@ -61,7 +61,8 @@ npm run dist       # portable exe в папке release
 | `src/renderer` | интерфейс на Material 3 Expressive (`@m3e/web`), WebRTC (`webrtcHost.js`, `webrtcOperator.js`), рисование, чат, файловый менеджер |
 | `src/preload` | мосты между окнами и главным процессом |
 | `src/shared` | протокол, общий для обеих сторон |
-| `build`, `scripts` | лаунчер NSIS и скрипты сборки |
+| `launcher` | загрузчик exe на Rust: окно распаковки и запуск программы |
+| `build`, `scripts` | скрипты сборки |
 | `promo/maker` | как делалось промо-видео |
 
 ## Лицензия

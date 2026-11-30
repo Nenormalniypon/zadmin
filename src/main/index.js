@@ -91,10 +91,17 @@ function writeTaskbarIcon(win, key, ico, n) {
     relaunchCommand: `"${process.execPath}"`,
     relaunchDisplayName: 'Z Admin',
   });
-  for (const name of fs.readdirSync(dir)) {
-    if (/^taskbar-[0-9a-f]+(-\d+)?\.ico$/.test(name) && name !== path.basename(file)) {
-      try { fs.unlinkSync(path.join(dir, name)); } catch { /* still in use */ }
-    }
+  // Old icons are NOT deleted right away: Windows remembers the taskbar group's icon by its path,
+  // and once that file was gone the next start showed a blank page instead of the logo.
+  // Only the 10 newest are kept.
+  try { fs.utimesSync(file, new Date(), new Date()); } catch { /* ignore */ }
+  const old = fs.readdirSync(dir)
+    .filter((name) => /^taskbar-[0-9a-f]+(-\d+)?\.ico$/.test(name))
+    .map((name) => ({ name, t: fs.statSync(path.join(dir, name)).mtimeMs }))
+    .sort((a, b) => b.t - a.t)
+    .slice(10);
+  for (const { name } of old) {
+    try { fs.unlinkSync(path.join(dir, name)); } catch { /* still in use */ }
   }
 }
 function setTaskbarIcon(win, img) {
@@ -540,6 +547,20 @@ function main() {
         setTaskbarIcon(mainWindow, img);
       }
       if (tray) tray.setImage(img);
+      writeIfChanged(path.join(app.getPath('userData'), 'launcher-logo.png'), img.toPNG());
+      return true;
+    });
+    // colours and logo for the portable launcher's unpacking window (launcher/src/ui.rs reads them)
+    function writeIfChanged(file, data) {
+      try {
+        if (fs.existsSync(file) && Buffer.compare(fs.readFileSync(file), Buffer.from(data)) === 0) return;
+        fs.writeFileSync(file, data);
+      } catch { /* not important */ }
+    }
+    handleMain('app:launcher-colors', (c) => {
+      const keys = ['surface', 'outline', 'text', 'text2', 'primary', 'track', 'hover'];
+      if (!c || typeof c !== 'object' || !keys.every((k) => /^#[0-9a-fA-F]{6}$/.test(String(c[k])))) return false;
+      writeIfChanged(path.join(app.getPath('userData'), 'launcher-colors.txt'), keys.map((k) => `${k}=${c[k]}`).join('\n') + '\n');
       return true;
     });
     // in-app navigation is blocked (will-navigate), so the page asks main to reload it

@@ -7,7 +7,8 @@
 /* the style picker (both styles) */
 .style-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .style-card { all: unset; box-sizing: border-box; display: flex; flex-direction: column; gap: 4px; padding: 10px; cursor: pointer; border-radius: 16px;
-  background: var(--md-sys-color-surface-container-high); outline: 2px solid transparent; transition: outline-color .2s, background .2s; }
+  background: var(--md-sys-color-surface-container-high); outline: 2px solid transparent; transition: outline-color .2s, background .2s;
+  outline-offset: -2px; /* inside the card: the scrolling settings pane cut off an outline drawn outside it */ }
 .style-card:hover { background: var(--md-sys-color-surface-container-highest); }
 .style-card.selected { outline-color: var(--md-sys-color-primary); }
 .style-card:focus-visible { outline-color: var(--md-sys-color-primary); }

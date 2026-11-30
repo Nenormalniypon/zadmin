@@ -43,6 +43,7 @@ contextBridge.exposeInMainWorld('zadmin', {
     onTunnelProgress: on('tunnels:progress'),
     reload: invoke('app:reload'),
     setIcon: invoke('app:set-icon'),
+    launcherColors: invoke('app:launcher-colors'),
     trayGet: invoke('app:tray-get'),
     soundsGet: invoke('app:sounds-get'),
     labGet: invoke('app:lab-get'),

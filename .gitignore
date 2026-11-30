@@ -12,3 +12,6 @@ problem/
 
 # Valve steam_api64.dll is copied here from node_modules/steamworks.js at build time (scripts/steam-api.js)
 vendor/
+
+# Rust launcher build output
+launcher/target/

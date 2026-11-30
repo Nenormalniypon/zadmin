@@ -748,6 +748,18 @@ async function paintLogo() {
   }
   try { await window.zadmin.app.setIcon(await logoPng(c, 256)); } catch (err) { console.error(err); }
 }
+// the portable launcher draws its unpacking window in the same colours next time (new version)
+function saveLauncherColors() {
+  const cs = getComputedStyle(document.documentElement);
+  const v = (n) => cs.getPropertyValue('--md-sys-color-' + n).trim();
+  const c = {
+    surface: v('surface-container'), outline: v('outline-variant'), text: v('on-surface'), text2: v('on-surface-variant'),
+    primary: v('primary'), track: v('secondary-container'), hover: v('surface-container-highest'),
+  };
+  if (Object.values(c).every((x) => /^#[0-9a-f]{6}$/i.test(x))) window.zadmin.app.launcherColors(c).catch(() => {});
+}
+window.addEventListener('zadmin:theme', () => setTimeout(saveLauncherColors, 300));
+window.addEventListener('focus', saveLauncherColors);
 window.addEventListener('zadmin:theme', refreshLogo);
 $('theme').addEventListener('change', refreshLogo);
 // A window that starts behind other windows (first start from the launcher) may get its theme colours
