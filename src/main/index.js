@@ -85,7 +85,9 @@ function writeTaskbarIcon(win, key, ico, n) {
   const file = path.join(dir, `taskbar-${key}${n ? '-' + n : ''}.ico`);
   if (!fs.existsSync(file)) fs.writeFileSync(file, ico);
   win.setAppDetails({
-    appId: 'dev.zkito.zadmin',
+    // Explorer remembers a taskbar button's icon per app ID until it restarts and never reads a new
+    // file for that ID again, so every colour set gets its own ID (same colours: same ID, same icon)
+    appId: `dev.zkito.zadmin.${key}`,
     appIconPath: file,
     appIconIndex: 0,
     relaunchCommand: `"${process.execPath}"`,
