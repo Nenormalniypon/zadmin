@@ -1,6 +1,7 @@
 'use strict';
 
-const { Tray, nativeImage, Notification, screen, clipboard } = require('electron');
+const { Tray, nativeImage, screen, clipboard } = require('electron');
+const { notify } = require('./startMenu');
 
 /**
  * Tray icon: left click opens the window, right click shows a small menu.
@@ -50,7 +51,7 @@ function createTray({ iconPath, showWindow, isHostBusy, endHostSession, quit, po
     hintOnce() {
       if (hintShown) return;
       hintShown = true;
-      new Notification({ title: 'Z Admin свёрнут в трей', body: 'Программа продолжает работать. Открыть её можно значком в трее.' }).show();
+      notify({ title: 'Z Admin свёрнут в трей', body: 'Программа продолжает работать. Открыть её можно значком в трее.' });
     },
     destroy() { if (!tray.isDestroyed()) tray.destroy(); },
   };

@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, clipboard, desktopCapturer, Notification, dialog, globalShortcut, screen } = require('electron');
+const { app, BrowserWindow, clipboard, desktopCapturer, dialog, globalShortcut, screen } = require('electron');
 const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
@@ -10,6 +10,7 @@ const { ensureCloudflared } = require('./cloudflared');
 const { InputInjector } = require('./inputInjector');
 const { FileStore, absPath, isInside, safeName } = require('./files');
 const { getBuildInfo } = require('./buildInfo');
+const { notify } = require('./startMenu');
 const { createOverlay } = require('./overlay');
 const history = require('./history');
 const P = require('../shared/protocol');
@@ -254,7 +255,7 @@ function createHost({ settings, identity, ui, handleMain, popups, isOperatorBusy
       const g = sanitize(withImplied(trusted.granted, trusted.forceControl), requested);
       if (!Object.values(g).some(Boolean)) { respond({}); stop('Нет разрешённых действий'); return; }
       if (!respond(g)) return;
-      new Notification({ title: 'Оператор подключился', body: `ID ${operatorId} подключился по запомненному разрешению.` }).show();
+      notify({ title: 'Оператор подключился', body: `ID ${operatorId} подключился по запомненному разрешению.` });
       activate(g, trusted.fmConfirm !== false, true, g.force_control);
       return;
     }
@@ -279,7 +280,7 @@ function createHost({ settings, identity, ui, handleMain, popups, isOperatorBusy
       onMessage: (type, data) => (type === 'respond' ? respondPermission(data || {}) : null),
       onClosed: () => { if (pending) respondPermission({ granted: {} }); }, // closing it = "Отклонить"
     });
-    new Notification({ title: 'Запрос на подключение', body: `Оператор ID ${operatorId} (IP ${remoteIp}) хочет подключиться.` }).show();
+    notify({ title: 'Запрос на подключение', body: `Оператор ID ${operatorId} (IP ${remoteIp}) хочет подключиться.` });
   }
 
   // the operator's connection dropped in the middle of the session: the link stays up and only
@@ -529,7 +530,7 @@ function createHost({ settings, identity, ui, handleMain, popups, isOperatorBusy
     if (popups.isOpen('chat')) { popups.send('chat', 'sys', text); return; }
     unread = Math.min(99, unread + 1);
     bannerState();
-    new Notification({ title: 'Z Admin', body: text }).show();
+    notify({ title: 'Z Admin', body: text });
   }
 
   // ---------------- always-on-top banner ----------------
@@ -718,7 +719,7 @@ function createHost({ settings, identity, ui, handleMain, popups, isOperatorBusy
         bannerState();
         const win = ui.window();
         if (typeof preview === 'string' && preview && (!win || !win.isVisible() || !win.isFocused())) {
-          new Notification({ title: 'Сообщение от оператора', body: preview.slice(0, 140) }).show();
+          notify({ title: 'Сообщение от оператора', body: preview.slice(0, 140) });
         }
         return true;
       });

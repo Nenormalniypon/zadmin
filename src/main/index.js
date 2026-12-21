@@ -22,7 +22,8 @@ const INDEX_URL = pathToFileURL(path.join(RENDERER_DIR, 'index.html')).href;
 const ICON = path.join(__dirname, '../../assets/icon.ico');
 const TRAY_ICON = path.join(__dirname, '../../assets/icon.png');
 
-
+// automatic tests (test/run.js): files received in the chat go to the test's folder, not to the real Downloads
+if (process.env.ZADMIN_E2E) app.setPath('downloads', process.env.ZADMIN_E2E);
 
 // Support log: %APPDATA%\z-admin\zadmin.log (session steps, WebRTC states).
 // Only local; no passwords or keys are ever written there.
@@ -208,6 +209,7 @@ function main() {
       }
       appLog('задача администратора не запустилась, работаем без прав администратора');
     }
+    require('./startMenu').initStartMenu(appLog);
     identity = loadIdentity(settings);
 
     let host;

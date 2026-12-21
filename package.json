@@ -1,6 +1,6 @@
 {
   "name": "z-admin",
-  "version": "0.9.1",
+  "version": "0.9.2",
   "description": "Удалённый доступ к компьютеру",
   "main": "src/main/index.js",
   "author": "zkito",
@@ -11,6 +11,8 @@
     "build:icon": "electron scripts/make-icon.js",
     "prestart": "node scripts/steam-api.js && npm run build:renderer",
     "start": "electron .",
+    "test": "node scripts/steam-api.js && node scripts/build-renderer.js && node test/run.js",
+    "test:exe": "node test/run.js --exe",
     "dist": "node scripts/steam-api.js && node scripts/build-renderer.js --minify && node scripts/build-audiocap.js && electron-builder --win dir --publish never && node scripts/pack-launcher.js && node scripts/check-package.js"
   },
   "dependencies": {

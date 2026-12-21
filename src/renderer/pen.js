@@ -43,8 +43,9 @@
         const m = { sid: newId(), tool: 'bucket', pts: [p], color: style.color, w: style.w, end: true };
         ink.add(m);
         if (!ink.filled(m.sid)) { // open area or a click on a line: the fill would cover the whole screen
+          const same = ink.sameColor(m.sid);
           ink.add({ sid: m.sid, remove: true });
-          if (opts.notice) opts.notice('Заливка: щёлкните внутри замкнутой фигуры');
+          if (opts.notice && !same) opts.notice('Заливка: щёлкните внутри замкнутой фигуры');
           return;
         }
         opts.send(m);

@@ -5,6 +5,7 @@
 //   line / arrow / rect / ellipse: pts = [start, end], replaced while dragging (m.replace).
 //   bucket: pts = [seed], fills like Paint the closed area around the seed (made by the strokes drawn
 //   before it), solid colour. An area open to the screen edge isn't filled (it would cover the screen).
+//   On an area that is painted already it changes the colour of that area.
 // m.remove deletes a stroke (undo, eraser).
 (function (root) {
   const TOOLS = ['pen', 'marker', 'line', 'arrow', 'rect', 'ellipse', 'text', 'bucket'];
@@ -97,6 +98,12 @@
     return !!(s && s.cache && s.cache.img);
   };
 
+  /** the area under the bucket has this very colour already */
+  Ink.prototype.sameColor = function (sid) {
+    const s = this.strokes.get(sid);
+    return !!(s && s.cache && s.cache.same);
+  };
+
   function floodFill(ctx, W, H, s) {
     if (!s.pts.length || W < 2 || H < 2) return { img: null };
     const sx = Math.min(W - 1, Math.max(0, Math.floor(s.pts[0][0] * W)));
@@ -104,7 +111,26 @@
     const px = ctx.getImageData(0, 0, W, H).data;
     const wall = new Uint8Array(W * H);
     for (let i = 0, j = 3; i < wall.length; i++, j += 4) wall[i] = px[j] > 60 ? 1 : 0;
-    if (wall[sy * W + sx]) return { img: null }; // clicked on a line: nothing to fill
+    const seed = sy * W + sx;
+    // the seed is on paint: the area is everything of that colour around it
+    const paint = wall[seed] === 1;
+    const dist = (i) => {
+      const a = i * 4;
+      const b = seed * 4;
+      return Math.max(Math.abs(px[a] - px[b]), Math.abs(px[a + 1] - px[b + 1]), Math.abs(px[a + 2] - px[b + 2]), Math.abs(px[a + 3] - px[b + 3]));
+    };
+    const [, cr, cg, cb] = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(s.color) || [0, 'ff', '3b', '6b'];
+    const r = parseInt(cr, 16), g = parseInt(cg, 16), b = parseInt(cb, 16);
+    if (paint) {
+      for (let i = 0; i < wall.length; i++) wall[i] = px[i * 4 + 3] > 60 && dist(i) <= 24 ? 0 : 1;
+      // a thin line is not an area: on the other computer, at another size, the click could land beside it
+      const n = Math.max(2, Math.round(Math.min(W, H) * 0.003));
+      for (let y = sy - n; y <= sy + n; y++) {
+        for (let x = sx - n; x <= sx + n; x++) if (x < 0 || y < 0 || x >= W || y >= H || wall[y * W + x]) return { img: null };
+      }
+      const k = seed * 4;
+      if (px[k] === r && px[k + 1] === g && px[k + 2] === b && px[k + 3] === 255) return { img: null, same: true };
+    }
     const mask = new Uint8Array(W * H);
     const stack = [sx, sy];
     let open = false;
@@ -117,7 +143,7 @@
       let down = false;
       for (; x < W && !wall[i] && !mask[i]; x++, i++) {
         mask[i] = 1;
-        if (x === 0 || x === W - 1 || y === 0 || y === H - 1) open = true;
+        if (!paint && (x === 0 || x === W - 1 || y === 0 || y === H - 1)) open = true;
         if (y > 0) { const u = !wall[i - W] && !mask[i - W]; if (u && !up) stack.push(x, y - 1); up = u; }
         if (y < H - 1) { const d = !wall[i + W] && !mask[i + W]; if (d && !down) stack.push(x, y + 1); down = d; }
       }
@@ -127,12 +153,16 @@
     // one pixel wider, under the soft edge of the lines, so no light seam stays between line and fill
     const out = new ImageData(W, H);
     const d = out.data;
-    const c = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(s.color) || [0, 'ff', '3b', '6b'];
-    const r = parseInt(c[1], 16), g = parseInt(c[2], 16), b = parseInt(c[3], 16);
+    // new colour over old: only into half-blended edge pixels, those closer to the old colour than the
+    // pixel behind them. A clean edge stays, so repainting many times doesn't eat the outline.
+    const soft = (i, step) => mask[i - step] && px[(i + step) * 4 + 3] > 200 && dist(i) < dist(i + step) * 0.8;
+    const edge = (i, x, y) => (paint
+      ? x > 0 && x < W - 1 && y > 0 && y < H - 1 && (soft(i, 1) || soft(i, -1) || soft(i, W) || soft(i, -W))
+      : (x > 0 && mask[i - 1]) || (x < W - 1 && mask[i + 1]) || (y > 0 && mask[i - W]) || (y < H - 1 && mask[i + W]));
     for (let y = 0; y < H; y++) {
       for (let x = 0; x < W; x++) {
         const i = y * W + x;
-        if (!(mask[i] || (x > 0 && mask[i - 1]) || (x < W - 1 && mask[i + 1]) || (y > 0 && mask[i - W]) || (y < H - 1 && mask[i + W]))) continue;
+        if (!mask[i] && !edge(i, x, y)) continue;
         const k = i * 4;
         d[k] = r; d[k + 1] = g; d[k + 2] = b; d[k + 3] = 255;
       }
