@@ -69,6 +69,16 @@ export function initOperator({ showScreen }) {
         } catch (err) { toast(`${f.name}: ${cleanErr(err)}`); }
       }
     },
+    // Ctrl+V in the chat: files copied in Explorer have a path, a copied picture only has bytes
+    onPasteFiles: async (list) => {
+      for (const f of list) {
+        try {
+          const p = z2.chatfile.pathForFile(f);
+          const meta = p ? await z2.chatfile.addPath(p) : await z2.chatfile.addData(f.name, new Uint8Array(await f.arrayBuffer()));
+          sendChatFile(meta);
+        } catch (err) { toast(`${f.name}: ${cleanErr(err)}`); }
+      }
+    },
     // «Скачать»: only now the other side starts sending
     onWantFile: (id) => {
       if (!session || !session.chatFiles || !session.chatFiles.want(id)) { toast('Сейчас не получится скачать файл'); return; }
@@ -220,7 +230,75 @@ export function initOperator({ showScreen }) {
   z.onEnded((reason) => {
     busy(false);
     if (session) session.end(reason);
+    else if (inSession) closeSession(reason); // ended while the connection was being made anew
     else if (reason) status(reason, true);
+  });
+
+  // ---------------- the internet dropped in the middle of the session ----------------
+  // The window stays as it is. The main process brings the signaling back (the host waits up to
+  // 10 minutes), then a new WebRTC connection is made with the same rights.
+  let inSession = false;
+  let rtcGen = 0;          // number of the current WebRTC connection in this session
+  let sigUp = true;        // signaling connection to the host is up
+  let lostAt = 0;          // when the picture went away (0: all fine)
+  let rebuildTimer = 0;
+  let rebuilding = false;
+  const LOST_MAX_MS = 10 * 60 * 1000;
+  function lostText(extra) {
+    $('stageOverlay').classList.remove('hidden');
+    $('stageOverlayText').textContent = 'Нет связи с пользователем. Ждём, пока вернётся интернет, и переподключаемся сами' + (extra ? `. ${extra}` : '');
+  }
+  function onRtcLost() {
+    if (!inSession) return;
+    if (!lostAt) { lostAt = Date.now(); sounds.event('ended'); if (input) input.releaseAll && input.releaseAll(); }
+    lostText();
+    if (sigUp) scheduleRebuild(1000); // only the picture's path died: a new one through the same signaling
+  }
+  function scheduleRebuild(ms) {
+    clearTimeout(rebuildTimer);
+    rebuildTimer = setTimeout(rebuild, ms);
+  }
+  async function rebuild() {
+    if (!inSession || rebuilding || !sigUp) return;
+    if (lostAt && Date.now() - lostAt > LOST_MAX_MS) return closeSession('Связь с пользователем не вернулась за 10 минут');
+    rebuilding = true;
+    const old = session;
+    session = null;
+    if (old) old.dispose();
+    rtcGen += 1;
+    hostClipDir = null;
+    fm.reset();
+    $('tb4').selected = false;
+    $('tb5').selected = false;
+    console.log('[operator] новое соединение WebRTC №', rtcGen);
+    try {
+      session = await startRtc(rtcGen);
+    } catch (err) {
+      console.log('[operator] новое соединение не создалось:', err.message);
+      session = null;
+    }
+    rebuilding = false;
+    if (!inSession) { if (session) session.dispose(); session = null; return; }
+    if (!session) return scheduleRebuild(3000);
+    $('tbMic').disabled = !session.hasMic;
+    if ($('tbMic').selected) session.setMicMuted(true);
+  }
+  z.onLink((st) => {
+    if (!inSession || !st) return;
+    if (st.up) {
+      sigUp = true;
+      if (st.granted && typeof st.granted === 'object') granted = st.granted;
+      console.log('[operator] связь с хостом восстановлена');
+      if (session && session.connected) { lostAt = 0; toast('Связь восстановлена', { icon: 'wifi', kind: 'ok' }); return; }
+      lostText('Связь есть, соединяемся…');
+      scheduleRebuild(0);
+      return;
+    }
+    sigUp = false;
+    clearTimeout(rebuildTimer);
+    if (session && session.connected) return; // the picture still goes: only the tunnel dropped
+    if (!lostAt) { lostAt = Date.now(); sounds.event('ended'); if (input && input.releaseAll) input.releaseAll(); }
+    lostText(st.tries ? `Попытка ${st.tries}` : '');
   });
 
   z.onPermission(async (g) => {
@@ -268,27 +346,12 @@ export function initOperator({ showScreen }) {
     let selfInfo = null;
     try { const i = await window.zadmin.app.info(); selfInfo = { version: i.version, build: i.build }; } catch { /* sent without it */ }
     myBuild = selfInfo;
+    inSession = true;
+    rtcGen = 0;
+    sigUp = true;
+    lostAt = 0;
     try {
-      session = await startOperatorSession({
-        granted,
-        encoder,
-        selfInfo,
-        videoEl: video,
-        sysAudioEl: $('remoteSystemAudio'),
-        voiceEl: $('remoteVoice'),
-        onLog: (l) => console.log('[operator]', l),
-        onConnected: () => {
-          sounds.event('connected');
-          $('stageOverlay').classList.add('hidden');
-          video.focus();
-          autoSas();
-        },
-        onControl,
-        onEnded: (reason) => closeSession(reason),
-        onStatus: (text) => { $('stageOverlayText').textContent = text; },
-        onNotice: (text) => toast(text),
-        onChatFile: (ev) => onChatFile(ev),
-      });
+      session = await startRtc(0);
     } catch (err) {
       return closeSession('Ошибка: ' + err.message);
     }
@@ -300,10 +363,37 @@ export function initOperator({ showScreen }) {
     draw = createDrawLayer({
       stageEl: stage, videoEl: video, send: (m) => session && session.sendControl(m),
       onClose: () => { $('tbDraw').selected = false; draw.setPen(false); video.focus(); },
+      onNotice: (text) => toast(text),
     });
     startClipboard();
     statsTimer = setInterval(updateStats, 1000);
     if (prefs.fullscreen) enterFullscreen();
+  }
+
+  // one WebRTC connection of the session (gen 0 at the start, a new one after each drop)
+  function startRtc(gen) {
+    return startOperatorSession({
+      granted,
+      encoder,
+      selfInfo: myBuild,
+      gen,
+      videoEl: video,
+      sysAudioEl: $('remoteSystemAudio'),
+      voiceEl: $('remoteVoice'),
+      onLog: (l) => console.log('[operator]', l),
+      onConnected: () => {
+        $('stageOverlay').classList.add('hidden');
+        video.focus();
+        if (gen === 0) { sounds.event('connected'); autoSas(); return; }
+        if (lostAt) { lostAt = 0; sounds.event('connected'); toast('Связь восстановлена', { icon: 'wifi', kind: 'ok' }); }
+      },
+      onLost: () => onRtcLost(),
+      onControl,
+      onEnded: (reason) => closeSession(reason),
+      onStatus: (text) => { if (!lostAt) $('stageOverlayText').textContent = text; },
+      onNotice: (text) => toast(text),
+      onChatFile: (ev) => onChatFile(ev),
+    });
   }
 
   function attachInputIfAllowed() {
@@ -462,7 +552,10 @@ export function initOperator({ showScreen }) {
   }
 
   function closeSession(reason) {
-    if (session) sounds.event('ended');
+    if (session || inSession) sounds.event('ended');
+    inSession = false;
+    clearTimeout(rebuildTimer);
+    lostAt = 0;
     clearInterval(statsTimer);
     clip.stop();
     hostClipDir = null;
@@ -1203,6 +1296,7 @@ export function initOperator({ showScreen }) {
     if (compact === on) return;
     compact = on;
     $('tbPip').selected = on;
+    $('tbPip').title = on ? 'Обычный вид: вернуть окно сеанса к прежнему размеру' : 'Компактное окно: маленькое окно сеанса поверх всех окон';
     if (on && document.fullscreenElement) document.exitFullscreen().catch(() => {});
     pipLast = on ? pipRatio() : 0;
     document.body.classList.toggle('compact', on);

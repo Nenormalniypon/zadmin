@@ -60,7 +60,7 @@ class OperatorClient extends EventEmitter {
   /** `link` is a tunnel URL or a direct ws:// link. */
   async connect({ link, password, requested, encrypt = false }) {
     const m = parseLink(link);
-    if (!m) throw new Error('Неверная ссылка. Нужна ссылка Z Admin вида https://xxxx.trycloudflare.com/s/<24 символа> (или localhost.run / Pinggy / localtunnel / srv.us / zsteam://)');
+    if (!m) throw new Error('Неверная ссылка. Скопируйте ссылку из Z Admin друга целиком');
     if (A.normalizePassword(password).length !== 12) throw new Error('Пароль состоит из 12 символов, например ABCD-EFGH-JKLM');
 
     let url = OperatorClient.urlFor(m[1], m[2], m[0]);
@@ -104,7 +104,14 @@ class OperatorClient extends EventEmitter {
         : `Сервер ответил ${res.statusCode}`)));
       ws.on('error', (err) => fail(new Error('Не удалось подключиться: ' + err.message)));
       // tunnels drop a silent WebSocket; the host pings too, both directions keep it alive
-      const keepalive = typeof ws.ping === 'function' ? setInterval(() => { try { ws.ping(); } catch { /* closing */ } }, 20000) : null;
+      // and when the answers stop coming (the internet dropped), the socket is dead even if TCP doesn't know yet.
+      // Only counted once a pong came at all: some tunnel could swallow them.
+      let lastPong = 0;
+      ws.on('pong', () => { lastPong = Date.now(); });
+      const keepalive = typeof ws.ping === 'function' ? setInterval(() => {
+        if (lastPong && Date.now() - lastPong > 30000) { try { ws.terminate(); } catch { /* gone */ } return; }
+        try { ws.ping(); } catch { /* closing */ }
+      }, 10000) : null;
       ws.on('close', () => {
         clearInterval(keepalive);
         if (!settled) return fail(new Error('Соединение закрыто'));

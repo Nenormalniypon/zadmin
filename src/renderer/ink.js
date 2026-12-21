@@ -3,9 +3,11 @@
 // A stroke: { tool, pts: [[x,y]...] in 0..1 of the shared monitor, color, w (fraction of min(W,H)), fill }
 //   pen / marker: points are appended as the mouse moves;
 //   line / arrow / rect / ellipse: pts = [start, end], replaced while dragging (m.replace).
+//   bucket: pts = [seed], fills like Paint the closed area around the seed (made by the strokes drawn
+//   before it), solid colour. An area open to the screen edge isn't filled (it would cover the screen).
 // m.remove deletes a stroke (undo, eraser).
 (function (root) {
-  const TOOLS = ['pen', 'marker', 'line', 'arrow', 'rect', 'ellipse', 'text'];
+  const TOOLS = ['pen', 'marker', 'line', 'arrow', 'rect', 'ellipse', 'text', 'bucket'];
   const NL = String.fromCharCode(10);
   const FONT = '600 {px}px "Segoe UI", system-ui, sans-serif';
   /** text size from the stroke width: the size slider drives both */
@@ -15,6 +17,9 @@
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.strokes = new Map(); // sid -> stroke, in drawing order
+    // filled areas of removed fills: Ctrl+Z brings a fill back with the same sid even when its
+    // outline is gone by then (Paint keeps a fill too)
+    this.gone = new Map();
   }
   Ink.TOOLS = TOOLS;
 
@@ -27,6 +32,7 @@
 
   Ink.prototype.add = function (m) {
     if (m.remove) {
+      this.keep(m.sid);
       if (this.strokes.delete(m.sid)) this.redraw();
       return;
     }
@@ -35,6 +41,7 @@
     if (!s) {
       if (this.strokes.size > 500) this.strokes.delete(this.strokes.keys().next().value);
       s = { tool, pts: [], color: m.color, w: m.w, fill: !!m.fill, text: typeof m.text === 'string' ? m.text : '' };
+      if (tool === 'bucket' && this.gone.has(m.sid)) s.cache = this.gone.get(m.sid);
       this.strokes.set(m.sid, s);
     }
     if (m.replace || tool !== 'pen') {
@@ -47,15 +54,95 @@
     this.paint(s, from);
   };
 
+  Ink.prototype.keep = function (sid) {
+    const s = this.strokes.get(sid);
+    if (!s || s.tool !== 'bucket' || !s.cache || !s.cache.img) return;
+    this.gone.set(sid, s.cache);
+    if (this.gone.size > 60) this.gone.delete(this.gone.keys().next().value);
+  };
+
   Ink.prototype.clear = function () {
+    for (const sid of this.strokes.keys()) this.keep(sid);
     this.strokes.clear();
     this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
   };
 
   Ink.prototype.redraw = function () {
     this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-    for (const s of this.strokes.values()) this.paint(s, 0);
+    // a fill depends on what lies under it: a short fingerprint of the strokes before it decides
+    // whether its cached area is still right
+    let sig = 5381;
+    for (const [sid, s] of this.strokes) {
+      if (s.tool === 'bucket') this.paintBucket(s, sig);
+      else this.paint(s, 0);
+      for (let i = 0; i < sid.length; i++) sig = ((sig * 33) ^ sid.charCodeAt(i)) | 0;
+      sig = ((sig * 33) ^ s.pts.length ^ (s.text.length << 12)) | 0;
+    }
   };
+
+  /**
+   * Paint's bucket: flood fill of the area around the seed, bounded by the strokes drawn so far.
+   * Like in Paint the filled area stays once it is made: erasing the outline later doesn't undo it,
+   * a resized window just scales it. An area that was open is tried again when the strokes change.
+   */
+  Ink.prototype.paintBucket = function (s, sig) {
+    const W = this.canvas.width;
+    const H = this.canvas.height;
+    if (!s.cache || (!s.cache.img && s.cache.sig !== sig)) s.cache = { sig, ...floodFill(this.ctx, W, H, s) };
+    if (s.cache.img) this.ctx.drawImage(s.cache.img, 0, 0, W, H);
+  };
+  /** false: the area under the bucket is open to the screen edge, nothing was filled */
+  Ink.prototype.filled = function (sid) {
+    const s = this.strokes.get(sid);
+    return !!(s && s.cache && s.cache.img);
+  };
+
+  function floodFill(ctx, W, H, s) {
+    if (!s.pts.length || W < 2 || H < 2) return { img: null };
+    const sx = Math.min(W - 1, Math.max(0, Math.floor(s.pts[0][0] * W)));
+    const sy = Math.min(H - 1, Math.max(0, Math.floor(s.pts[0][1] * H)));
+    const px = ctx.getImageData(0, 0, W, H).data;
+    const wall = new Uint8Array(W * H);
+    for (let i = 0, j = 3; i < wall.length; i++, j += 4) wall[i] = px[j] > 60 ? 1 : 0;
+    if (wall[sy * W + sx]) return { img: null }; // clicked on a line: nothing to fill
+    const mask = new Uint8Array(W * H);
+    const stack = [sx, sy];
+    let open = false;
+    while (stack.length) {
+      const y = stack.pop();
+      let x = stack.pop();
+      let i = y * W + x;
+      while (x > 0 && !wall[i - 1] && !mask[i - 1]) { x--; i--; }
+      let up = false;
+      let down = false;
+      for (; x < W && !wall[i] && !mask[i]; x++, i++) {
+        mask[i] = 1;
+        if (x === 0 || x === W - 1 || y === 0 || y === H - 1) open = true;
+        if (y > 0) { const u = !wall[i - W] && !mask[i - W]; if (u && !up) stack.push(x, y - 1); up = u; }
+        if (y < H - 1) { const d = !wall[i + W] && !mask[i + W]; if (d && !down) stack.push(x, y + 1); down = d; }
+      }
+      if (open) break;
+    }
+    if (open) return { img: null };
+    // one pixel wider, under the soft edge of the lines, so no light seam stays between line and fill
+    const out = new ImageData(W, H);
+    const d = out.data;
+    const c = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(s.color) || [0, 'ff', '3b', '6b'];
+    const r = parseInt(c[1], 16), g = parseInt(c[2], 16), b = parseInt(c[3], 16);
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const i = y * W + x;
+        if (!(mask[i] || (x > 0 && mask[i - 1]) || (x < W - 1 && mask[i + 1]) || (y > 0 && mask[i - W]) || (y < H - 1 && mask[i + W]))) continue;
+        const k = i * 4;
+        d[k] = r; d[k + 1] = g; d[k + 2] = b; d[k + 3] = 255;
+      }
+    }
+    const img = document.createElement('canvas');
+    img.width = W;
+    img.height = H;
+    img.getContext('2d').putImageData(out, 0, 0);
+    return { img, mask, mw: W, mh: H };
+  }
 
   Ink.fontPx = fontPx;
   Ink.FONT = FONT;
@@ -69,6 +156,14 @@
     const list = [...this.strokes.entries()].reverse();
     for (const [sid, s] of list) {
       if (onlyPrefix && !sid.startsWith(onlyPrefix)) continue;
+      if (s.tool === 'bucket') {
+        const c = s.cache;
+        if (!c || !c.mask) continue;
+        const ix = Math.floor(x * c.mw);
+        const iy = Math.floor(y * c.mh);
+        if (ix >= 0 && iy >= 0 && ix < c.mw && iy < c.mh && c.mask[iy * c.mw + ix]) return sid;
+        continue;
+      }
       const tol = Math.max(10, s.w * Math.min(W, H) * 1.5);
       const P = s.pts.map(([a, b]) => [a * W, b * H]);
       if (s.tool === 'text') {
@@ -195,7 +290,7 @@
   Ink.clean = function (m, fallbackColor) {
     if (!m || typeof m !== 'object' || typeof m.sid !== 'string' || m.sid.length > 40) return null;
     if (m.remove === true) return { sid: m.sid, remove: true };
-    if (!Array.isArray(m.pts) || m.pts.length > 400) return null;
+    if (!Array.isArray(m.pts) || m.pts.length > 400 || (m.tool === 'bucket' && m.pts.length !== 1)) return null;
     const pts = [];
     for (const p of m.pts) {
       if (!Array.isArray(p) || p.length !== 2 || !Number.isFinite(p[0]) || !Number.isFinite(p[1])) return null;

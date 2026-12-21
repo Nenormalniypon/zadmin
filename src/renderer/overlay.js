@@ -123,11 +123,13 @@ const penInput = new window.ZPen(canvas, ink, {
 
 $('undo').addEventListener('click', () => penInput.undo());
 $('done').addEventListener('click', () => window.overlay.penOff());
-$('clear').addEventListener('click', () => { ink.clear(); window.overlay.clear(); });
+$('clear').addEventListener('click', () => { penInput.noteClear(); ink.clear(); window.overlay.clear(); });
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') return window.overlay.penOff();
   if (!pen || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-  if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') { e.preventDefault(); penInput.undo(); return; }
+  const ctrl = e.ctrlKey || e.metaKey;
+  if (ctrl && (e.code === 'KeyY' || (e.code === 'KeyZ' && e.shiftKey))) { e.preventDefault(); penInput.redo(); return; }
+  if (ctrl && e.code === 'KeyZ') { e.preventDefault(); penInput.undo(); return; }
   const t = !e.ctrlKey && !e.altKey && KEYS[e.key.toLowerCase()];
   if (t) { style.tool = t; render(); }
 });

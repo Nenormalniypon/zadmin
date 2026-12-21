@@ -17,6 +17,7 @@ const P = require('../shared/protocol');
 const IDLE_SESSION_TIMEOUT_MS = 15 * 60 * 1000;
 const PERMISSION_TIMEOUT_MS = 60 * 1000;
 const AUTH_TTL_MS = 30 * 60 * 1000;
+const RESUME_WAIT_MS = 10 * 60 * 1000; // the operator's internet dropped: how long the session waits for it
 const KILL_SHORTCUT = 'CommandOrControl+Alt+Shift+X';
 
 /**
@@ -48,6 +49,7 @@ function createHost({ settings, identity, ui, handleMain, popups, isOperatorBusy
   let lastActivity = 0;      // last thing the operator did (for auto-disconnect)
   let hist = null;           // this session's history entry
   let idleTimer2 = null;
+  let resumeTimer = null;    // the operator dropped off: the session ends if it doesn't come back
 
   injector.onTakeover = () => { restoreClicks(); ui.send('host:takeover'); };
   // Z Admin windows the operator clicked "through" (they can't see them): clickable again for the
@@ -130,12 +132,20 @@ function createHost({ settings, identity, ui, handleMain, popups, isOperatorBusy
       identity,
       ipHeader: provider.ipHeader,
       onPermissionRequest: (req) => onPermissionRequest(server, req),
+      onOperatorBack: (req) => onOperatorBack(server, req),
       onOperatorSignal: (data) => {
-        if (!grant || signaling !== server) return;
+        if (signaling !== server) return;
+        // the operator ended the session itself (otherwise a closed connection means its internet dropped)
+        if (data && data.bye) { stop('Оператор завершил сеанс'); return; }
+        if (!grant) return;
         const d = require('./steamNet').filterSignal(data, settings);
         if (d) ui.send('host:signal', d);
       },
-      onOperatorLeft: () => { if (signaling === server) stop('Оператор отключился'); },
+      onOperatorLeft: () => {
+        if (signaling !== server) return;
+        if (grant) operatorLost(server);
+        else stop('Оператор отключился');
+      },
       onInvalidated: () => { if (signaling === server) stop('Слишком много неверных паролей, ссылка больше не работает'); },
       onLog: log,
     });
@@ -168,6 +178,7 @@ function createHost({ settings, identity, ui, handleMain, popups, isOperatorBusy
       try {
         const steamNet = require('./steamNet');
         steamNet.ensure();
+        settings.set('steamUsed', true); // this PC can now receive Steam invites at start
         const { port, channelPath, password } = await server.start();
         if (signaling !== server) throw new Error('Отменено');
         server.labelFor = (req) => steamNet.labelForLocalPort(req.socket && req.socket.remotePort);
@@ -271,6 +282,27 @@ function createHost({ settings, identity, ui, handleMain, popups, isOperatorBusy
     new Notification({ title: 'Запрос на подключение', body: `Оператор ID ${operatorId} (IP ${remoteIp}) хочет подключиться.` }).show();
   }
 
+  // the operator's connection dropped in the middle of the session: the link stays up and only
+  // this operator (same ID, same password) may come back, with the rights it already has
+  function operatorLost(server) {
+    clearTimeout(resumeTimer);
+    try { injector.releaseAll(); } catch { /* ignore */ }
+    log('Связь с оператором прервалась. Ждём, пока он переподключится (до 10 минут)');
+    ui.send('host:link', { up: false, waitMs: RESUME_WAIT_MS });
+    resumeTimer = setTimeout(() => {
+      if (signaling === server) stop('Оператор не вернулся за 10 минут, сеанс завершён');
+    }, RESUME_WAIT_MS);
+  }
+  function onOperatorBack(server, { remoteIp, operatorId, respond }) {
+    if (signaling !== server || !grant) { respond({}); return; }
+    clearTimeout(resumeTimer);
+    if (operator) operator.ip = remoteIp;
+    if (!respond(grant)) return;
+    touch();
+    log(`Оператор ID ${operatorId} снова на связи`);
+    ui.send('host:link', { up: true, remoteIp });
+  }
+
   handleMain('host:respond', (args) => respondPermission(args || {}));
   function respondPermission({ granted, remember, fmConfirm: confirm, forceControl: force } = {}) {
     popups.close('permission');
@@ -299,6 +331,7 @@ function createHost({ settings, identity, ui, handleMain, popups, isOperatorBusy
   const rightsOf = (g) => P.PERMS.filter((k) => g && g[k]);
   function activate(g, confirm, auto, force = false) {
     grant = g;
+    if (signaling && operator) signaling.resumeId = operator.id; // it may reconnect after a drop
     history.finish(hist);
     hist = history.start({ role: 'host', peer: operator && operator.id, ip: operator && operator.ip, rights: rightsOf(g), fp: operator && operator.fp });
     maybeAutoSas();
@@ -350,6 +383,8 @@ function createHost({ settings, identity, ui, handleMain, popups, isOperatorBusy
     stopping = true;
     try {
       clearTimeout(idleTimer);
+      clearTimeout(resumeTimer);
+      require('./sysAudio').stop();
       if (pending) { clearTimeout(pending.timer); pending = null; }
       popups.close('permission');
       popups.close('chat');
@@ -363,8 +398,13 @@ function createHost({ settings, identity, ui, handleMain, popups, isOperatorBusy
       operator = null;
       history.finish(hist, reason);
       hist = null;
-      const s = signaling; signaling = null; s && s.stop();
-      const t = tunnel; tunnel = null; t && t.kill();
+      const s = signaling; signaling = null;
+      // tell the operator it is over, or it would keep reconnecting; the tunnel gets a moment to deliver it
+      const bye = !!(s && s.operatorSocket);
+      if (bye) s.sendToOperator({ bye: String(reason || 'Пользователь завершил сеанс').slice(0, 200) });
+      s && s.stop();
+      const t = tunnel; tunnel = null;
+      if (t) { if (bye) setTimeout(() => t.kill(), 500); else t.kill(); }
       { const mw = ui.window(); if (mw && !mw.isDestroyed()) mw.setContentProtection(false); }
       globalShortcut.unregister(KILL_SHORTCUT);
       try { injector.reset(); } catch { /* ignore */ }
@@ -448,9 +488,11 @@ function createHost({ settings, identity, ui, handleMain, popups, isOperatorBusy
           touch();
           return true;
         }
-        if ((type === 'attach' || type === 'attach-path') && chatFiles) {
+        if ((type === 'attach' || type === 'attach-path' || type === 'attach-data') && chatFiles) {
           if (!chatFilesOn) throw new Error('У оператора Z Admin старше 0.5.6: файлы в чате недоступны');
-          const meta = type === 'attach' ? await chatFiles.pick(popups.win('chat')) : await chatFiles.addPath(data);
+          const meta = type === 'attach' ? await chatFiles.pick(popups.win('chat'))
+            : type === 'attach-data' ? await chatFiles.addData(data && data.name, data && data.data)
+            : await chatFiles.addPath(data);
           if (!meta) return null;
           chatPushFile({ ...meta, mine: true, state: 'offered', pct: 0 });
           ui.send('host:chatfile-send', meta); // the WebRTC data channel lives in the main window
@@ -837,6 +879,14 @@ function createHost({ settings, identity, ui, handleMain, popups, isOperatorBusy
 
       // ---------------- clipboard: text, images and files ----------------
       const clip = require('./clipstate');
+
+      // computer sound without Z Admin's own sound (the operator's voice played here): main/sysAudio.js
+      handleMain('host:sysaudio-start', async () => {
+        need('system_audio');
+        return require('./sysAudio').start((buf) => ui.send('host:sysaudio-data', buf), log);
+      });
+      handleMain('host:sysaudio-stop', (id) => { require('./sysAudio').stop(typeof id === 'number' ? id : undefined); return true; });
+
       handleMain('host:clip-state', (lastSeq) => { need('clipboard'); return clip.clipState(lastSeq); });
       handleMain('host:clip-write-text', (t) => { need('clipboard'); return clip.writeText(t); });
       handleMain('host:clip-write-image', (d) => { need('clipboard'); return clip.writeImage(d); });

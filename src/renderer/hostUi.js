@@ -156,9 +156,34 @@ export function initHost() {
     show('hostActive');
     sounds.event('connected');
     if (auto) toast(`Оператор ID ${operatorId} подключился по запомненному разрешению`);
+    startRtc(granted, 0, null);
+  });
 
+  // the operator's internet dropped / it came back (the session waits for it up to 10 minutes)
+  z.onLink((s) => {
+    if (!s || !grantedNow) return;
+    if (s.up) {
+      if (typeof s.remoteIp === 'string') $('hostOpIp').textContent = s.remoteIp;
+      toast('Оператор снова на связи', { icon: 'wifi', kind: 'ok' });
+    } else {
+      toast('Связь с оператором прервалась. Ждём, пока он переподключится (до 10 минут)', { icon: 'wifi_off', kind: 'warn', duration: 10000 });
+    }
+  });
+
+  // one WebRTC connection of the session; after a drop the operator makes a new one (gen + 1)
+  function startRtc(granted, gen, firstSignal) {
     session = startHostSession({
       granted,
+      gen,
+      firstSignal,
+      onRestart: (offer) => {
+        const old = session;
+        if (!old || !grantedNow) return;
+        log('Оператор переподключился, соединяемся заново');
+        old.dispose();
+        startRtc(grantedNow, Number(offer.gen) || 0, offer);
+        if ($('btnHostMic').selected) session.setMicMuted(true);
+      },
       voiceEl: $('hostRemoteVoice'),
       onLog: log,
       onMicState: () => {},
@@ -181,7 +206,7 @@ export function initHost() {
         z.end(typeof reason === 'string' ? reason : undefined); // WebRTC is gone -> tear down tunnel + signaling too
       },
     });
-  });
+  }
 
   $('btnHostMic').addEventListener('click', () => setTimeout(() => {
     if (!session) return;

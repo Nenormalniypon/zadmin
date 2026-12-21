@@ -113,6 +113,12 @@ function setTaskbarIcon(win, img) {
     const first = !lastIcon;
     writeTaskbarIcon(win, key, ico, 0);
     lastIcon = { key, ico, win };
+    // the colours changed while the window is open: Windows doesn't read the icon of an existing
+    // taskbar button again, so the button is taken off the taskbar and put back (it reads it then)
+    if (!first && win.isVisible()) {
+      win.setSkipTaskbar(true);
+      setTimeout(() => { if (!win.isDestroyed()) win.setSkipTaskbar(false); }, 60);
+    }
     // first start: the taskbar button may still be settling (window shown late, launcher just finished),
     // so the icon is handed over once more a bit later under a new file name
     if (first) setTimeout(() => kickTaskbarIcon(win), 2500);
@@ -189,6 +195,17 @@ function main() {
     });
     Menu.setApplicationMenu(null); // no Alt-menu, no Ctrl+R reload while playing remotely
     settings = new Settings();
+    // ⚙ «Всегда с правами администратора»: a normal start hands over to the elevated task and quits
+    if (settings.get('alwaysAdmin', false) === true && !isAdmin()) {
+      if (require('./adminTask').relaunchElevatedSync()) {
+        appLog('запуск через задачу администратора');
+        quitting = true;
+        app.releaseSingleInstanceLock();
+        app.quit();
+        return;
+      }
+      appLog('задача администратора не запустилась, работаем без прав администратора');
+    }
     identity = loadIdentity(settings);
 
     let host;
@@ -236,6 +253,7 @@ function main() {
     const cf = (fn) => (...args) => { if (!inSession()) throw new Error('Нет активного сеанса'); return fn(...args); };
     handleMain('chatfile:pick', cf(() => chatFiles.pick(mainWindow)));
     handleMain('chatfile:add-path', cf((p) => chatFiles.addPath(p)));
+    handleMain('chatfile:add-data', cf((name, data) => chatFiles.addData(name, data)));
     handleMain('chatfile:read', cf((id, off, len) => chatFiles.read(id, off, len)));
     handleMain('chatfile:in-begin', cf((m) => chatFiles.inBegin(m)));
     handleMain('chatfile:in-chunk', cf((id, data) => chatFiles.inChunk(id, data)));
@@ -429,6 +447,34 @@ function main() {
       return true;
     });
     handleMain('app:is-admin', () => isAdmin());
+    // «Всегда с правами администратора» (Task Scheduler task, one UAC prompt to switch it on or off)
+    const adminTask = require('./adminTask');
+    if (settings.get('alwaysAdmin', false) === true && isAdmin()) {
+      adminTask.keepCurrent().then((s) => { if (s !== 'ok') appLog('задача администратора: ' + s); }).catch((err) => appLog('задача администратора: ' + err.message));
+    }
+    handleMain('app:always-admin-get', async () => ({ on: settings.get('alwaysAdmin', false) === true, task: (await adminTask.query()) !== null, admin: isAdmin() }));
+    handleMain('app:always-admin-set', async (on) => {
+      try {
+        if (on === true) {
+          await adminTask.create(isAdmin());
+          settings.set('alwaysAdmin', true);
+        } else {
+          await adminTask.remove(isAdmin());
+          settings.set('alwaysAdmin', false);
+        }
+        return { ok: true };
+      } catch (err) {
+        return { ok: false, error: err.message };
+      }
+    });
+    // switched on in a copy without rights: start the elevated one right away (no UAC now)
+    handleMain('app:always-admin-relaunch', () => {
+      if (isAdmin() || hostBusy() || opBusy()) return false;
+      app.releaseSingleInstanceLock();
+      if (!adminTask.relaunchElevatedSync()) { app.requestSingleInstanceLock(); return false; }
+      setTimeout(() => { quitting = true; app.quit(); }, 200);
+      return true;
+    });
     handleMain('app:restart-admin', () => new Promise((resolve) => {
       if (isAdmin()) return resolve({ ok: false, error: 'Z Admin уже запущен с правами администратора' });
       if (hostBusy() || opBusy()) return resolve({ ok: false, error: 'Сначала завершите текущий сеанс' });
@@ -593,8 +639,42 @@ function main() {
         try { const s = require('./steamNet'); s.ensure(); s.ready().catch(() => {}); } catch (err) { appLog('[steam] ' + err.message); }
       }, 0);
     }
-    require('./steamNet').setLog((s) => appLog(s)); // both roles (the DLL itself loads only when Steam is used)
-    if (settings.get('tunnel') === 'steam') warmSteam();
+    const steamNet = require('./steamNet');
+    steamNet.setLog((s) => appLog(s)); // both roles (the DLL itself loads only when Steam is used)
+    steamNet.setPop(settings.get('steamPop', '')); // applied when Steam starts
+    // Steam on at start: the Steam tunnel is chosen, or this PC once used Steam (then it can receive invites)
+    if (settings.get('tunnel') === 'steam' || settings.get('steamUsed', false) === true) warmSteam();
+    const steamCall = (fn) => async (...args) => {
+      try { const r = await fn(...args); settings.set('steamUsed', true); return { ok: true, ...((r && typeof r === 'object' && !Array.isArray(r)) ? r : { value: r }) }; } catch (err) { return { ok: false, error: err.message }; }
+    };
+    handleMain('steam:pops', steamCall(async () => ({ list: await steamNet.pops(), selected: settings.get('steamPop', '') })));
+    handleMain('steam:pop-set', steamCall((code) => {
+      const c = typeof code === 'string' ? code : '';
+      if (!steamNet.setPop(c)) throw new Error('Steam не дал выбрать этот сервер');
+      settings.set('steamPop', c);
+      return {};
+    }));
+    handleMain('steam:friends', steamCall(() => ({ list: steamNet.friends() })));
+    const ownSteamLink = (link) => {
+      const me = steamNet.ensure();
+      const { parseLink } = require('./operatorClient');
+      const m = parseLink(link);
+      if (!m || m[0] !== 'steam' || m[1] !== me.steamId) throw new Error('Сначала запустите сессию через туннель Steam');
+    };
+    handleMain('steam:invite', steamCall(({ friend, link, password } = {}) => {
+      ownSteamLink(link);
+      if (!steamNet.invite(String(friend), link, String(password || ''))) throw new Error('Steam не отправил приглашение');
+      return {};
+    }));
+    // operator: a friend's invite was accepted in Steam -> show it here
+    steamNet.onInvite((inv) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        if (!mainWindow.isVisible()) mainWindow.show();
+        if (mainWindow.isMinimized()) mainWindow.restore();
+        mainWindow.focus();
+        mainWindow.webContents.send('op:steam-invite', inv);
+      }
+    });
     handleMain('app:tunnel-set', (id) => {
       if (!tunnels.PROVIDERS[id]) return false;
       settings.set('tunnel', id);

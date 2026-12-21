@@ -40,7 +40,7 @@ export function showSas(list, { confirm = false } = {}) {
   ok.textContent = confirm ? 'Совпадает' : 'Понятно';
   no.classList.toggle('hidden', !confirm);
   document.getElementById('sasText').textContent = confirm
-    ? 'Сверьте эмодзи с пользователем (голосом или в мессенджере). Если хоть одно отличается, нажмите «Не совпадает»: сеанс сразу закончится.'
+    ? 'Сверьте эмодзи с пользователем. Если хоть одно отличается, нажмите «Не совпадает»: сеанс закончится.'
     : 'Попросите собеседника открыть код сверки у себя. Если эмодзи совпадают, между вами никого нет.';
   if (sasAnswer) sasAnswer(null);
   const result = new Promise((resolve) => { sasAnswer = (v) => { sasAnswer = null; resolve(v); }; });

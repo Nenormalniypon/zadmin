@@ -29,10 +29,11 @@ const KEEPALIVE_MS = 20000;
  * send `x-zadmin-client`. Plain HTTP requests get a 404.
  */
 class SignalingServer {
-  constructor({ identity, ipHeader = 'cf-connecting-ip', onPermissionRequest, onOperatorSignal, onOperatorLeft, onInvalidated, onLog }) {
+  constructor({ identity, ipHeader = 'cf-connecting-ip', onPermissionRequest, onOperatorBack, onOperatorSignal, onOperatorLeft, onInvalidated, onLog }) {
     this.identity = identity;
     this.ipHeader = ipHeader;
     this.onPermissionRequest = onPermissionRequest;
+    this.onOperatorBack = onOperatorBack;
     this.onOperatorSignal = onOperatorSignal;
     this.onOperatorLeft = onOperatorLeft;
     this.onInvalidated = onInvalidated || (() => {});
@@ -48,6 +49,8 @@ class SignalingServer {
     this.failedAttempts = 0;
     this.lastAttemptAt = 0;
     this.invalidated = false;
+    // ID of the operator who already has the rights: only it may come back (its internet dropped)
+    this.resumeId = null;
   }
 
   /** `bindHost`: 127.0.0.1 behind a tunnel, or this PC's Radmin/LAN address for a direct link. */
@@ -161,7 +164,8 @@ class SignalingServer {
   handleJoin(ws, msg) {
     ws.state = 'joining';
     if (this.invalidated) return this.reject(ws, 'Сессия больше недействительна. Попросите новую ссылку.');
-    if (this.used || this.operatorSocket) return this.reject(ws, 'Эта ссылка уже использована. Попросите новую.');
+    const resuming = !!this.resumeId;
+    if (!resuming && (this.used || this.operatorSocket)) return this.reject(ws, 'Эта ссылка уже использована. Попросите новую.');
 
     const now = Date.now();
     if (now - this.lastAttemptAt < MIN_ATTEMPT_INTERVAL_MS) return this.reject(ws, 'Слишком частые попытки, подождите пару секунд.');
@@ -195,6 +199,8 @@ class SignalingServer {
       return this.reject(ws, 'Не удалось проверить ID оператора');
     }
 
+    if (resuming && peer.id !== this.resumeId) return this.reject(ws, 'Эта ссылка уже использована. Попросите новую.');
+
     // an operator older than 0.5.3 doesn't list drawing/pointer/cursor: they came with "view screen"
     const asked = msg.requested && typeof msg.requested === 'object' ? msg.requested : {};
     const requested = {};
@@ -208,7 +214,9 @@ class SignalingServer {
     ws.state = 'authed';
     ws.channel = new A.SecureChannel(A.hmac(this.key, A.transcript.session(sN, cN)), 's2c', 'c2s', enc ? keys.channel : null);
     this.used = true;
-    this.operatorSocket = ws;
+    const old = this.operatorSocket;
+    this.operatorSocket = ws; // set first: closing the old socket must not count as "the operator left"
+    if (old && old !== ws) { try { old.terminate(); } catch { /* gone */ } }
 
     const serverProof = A.hmac(this.key, A.transcript.serverProof(sN, cN)).toString('hex');
     const hostIdent = { pub: this.identity.pubB64, sig: this.identity.sign(A.transcript.hostId(sN, cN, serverProof)) };
@@ -217,18 +225,22 @@ class SignalingServer {
       : { type: P.WS_JOIN_OK, proof: serverProof, ...hostIdent }));
 
     this.onLog(`Оператор ID ${peer.id} (${ws.remoteIp}) прошёл проверку пароля${enc ? '. Служебный канал зашифрован (AES-256-GCM)' : ''}`);
+    const respond = (granted) => {
+      if (ws !== this.operatorSocket || ws.readyState !== ws.OPEN) return false;
+      ws.send(ws.channel.seal({ type: P.WS_PERMISSION_RESPONSE, granted }));
+      if (!Object.values(granted).some(Boolean)) setTimeout(() => ws.close(), 200);
+      return true;
+    };
+    if (resuming) {
+      this.onOperatorBack && this.onOperatorBack({ remoteIp: ws.remoteIp, operatorId: peer.id, respond });
+      return;
+    }
     this.onPermissionRequest({
       remoteIp: ws.remoteIp,
       operatorId: peer.id,
       operatorFp: peer.fingerprint,
       requested,
-      // Bound to THIS socket: if the operator vanished, the answer goes nowhere.
-      respond: (granted) => {
-        if (ws !== this.operatorSocket || ws.readyState !== ws.OPEN) return false;
-        ws.send(ws.channel.seal({ type: P.WS_PERMISSION_RESPONSE, granted }));
-        if (!Object.values(granted).some(Boolean)) setTimeout(() => ws.close(), 200);
-        return true;
-      },
+      respond, // bound to THIS socket: if the operator vanished, the answer goes nowhere
     });
   }
 
@@ -252,7 +264,10 @@ class SignalingServer {
     this.invalidated = true;
     this.operatorSocket = null;
     if (this.wss) {
-      for (const c of this.wss.clients) c.terminate();
+      for (const c of this.wss.clients) {
+        // a normal close lets the last message (the "bye") go out first
+        if (c.state === 'authed') { try { c.close(1000); } catch { /* gone */ } setTimeout(() => { try { c.terminate(); } catch { /* gone */ } }, 1000); } else c.terminate();
+      }
       this.wss.close();
     }
     this.httpServer && this.httpServer.close();

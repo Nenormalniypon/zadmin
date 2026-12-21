@@ -5,14 +5,14 @@ import { el, $ } from './ui.js';
 
 // 12 colours that read well on any screen, plus any custom colour from the picker
 const PALETTE = ['#ff3b6b', '#ff6d00', '#ffd600', '#00c853', '#00b8d4', '#2979ff', '#7c4dff', '#e040fb', '#ffffff', '#9e9e9e', '#212121', '#795548'];
-const KEYS = { p: 'pen', m: 'marker', l: 'line', a: 'arrow', r: 'rect', o: 'ellipse', t: 'text', e: 'eraser' };
+const KEYS = { p: 'pen', m: 'marker', l: 'line', a: 'arrow', r: 'rect', o: 'ellipse', t: 'text', f: 'bucket', e: 'eraser' };
 const STORE = 'zadmin.drawStyle';
 
 /**
  * Operator drawing layer over the remote video. Points are normalized to the
  * shared monitor (0..1), so they land in the same place on the host screen.
  */
-export function createDrawLayer({ stageEl, videoEl, send, onClose = () => {} }) {
+export function createDrawLayer({ stageEl, videoEl, send, onClose = () => {}, onNotice = () => {} }) {
   const canvas = el('canvas', { class: 'draw-layer' });
   stageEl.append(canvas);
   const ink = new window.ZInk(canvas);
@@ -61,6 +61,7 @@ export function createDrawLayer({ stageEl, videoEl, send, onClose = () => {} }) 
     style: () => ({ tool: style.tool, color: style.color, w: widthOf(style.size), fill: style.fill }),
     norm: (e) => { const r = canvas.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; },
     send: (m) => send({ type: P.DC_DRAW, ...m }),
+    notice: (text) => onNotice(text),
   });
 
   // ---------- toolbar ----------
@@ -86,7 +87,7 @@ export function createDrawLayer({ stageEl, videoEl, send, onClose = () => {} }) 
     const dot = $('dbDot');
     dot.style.setProperty('--c', style.color);
     dot.style.setProperty('--d', `${Math.max(3, Math.min(24, style.size + 2))}px`);
-    canvas.style.cursor = style.tool === 'eraser' ? 'cell' : style.tool === 'text' ? 'text' : 'crosshair';
+    canvas.style.cursor = style.tool === 'eraser' ? 'cell' : style.tool === 'text' ? 'text' : style.tool === 'bucket' ? 'copy' : 'crosshair';
     save();
   }
   for (const t of tools) t.addEventListener('click', () => setTimeout(() => { style.tool = t.dataset.tool; render(); }, 0), sig);
@@ -95,12 +96,15 @@ export function createDrawLayer({ stageEl, videoEl, send, onClose = () => {} }) 
   $('dbSize').addEventListener('change', () => setTimeout(() => { style.size = Number(thumb.value) || 5; render(); }, 0), sig);
   $('dbFill').addEventListener('click', () => setTimeout(() => { style.fill = !!$('dbFill').selected; render(); }, 0), sig);
   $('dbUndo').addEventListener('click', () => penInput.undo(), sig);
+  $('dbRedo').addEventListener('click', () => penInput.redo(), sig);
   $('dbClose').addEventListener('click', () => onClose(), sig);
   render();
 
   const onKey = (e) => {
     if (!pen || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-    if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') { e.preventDefault(); e.stopPropagation(); penInput.undo(); return; }
+    const ctrl = e.ctrlKey || e.metaKey;
+    if (ctrl && (e.code === 'KeyY' || (e.code === 'KeyZ' && e.shiftKey))) { e.preventDefault(); e.stopPropagation(); penInput.redo(); return; }
+    if (ctrl && e.code === 'KeyZ') { e.preventDefault(); e.stopPropagation(); penInput.undo(); return; }
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(); return; }
     const tool = !e.ctrlKey && !e.altKey && KEYS[e.key.toLowerCase()];
     if (tool) { e.preventDefault(); e.stopPropagation(); style.tool = tool; render(); }
@@ -123,7 +127,7 @@ export function createDrawLayer({ stageEl, videoEl, send, onClose = () => {} }) 
       place();
       ink.add({ ...s, sid: 'r' + s.sid });
     },
-    clear() { ink.clear(); },
+    clear() { penInput.noteClear(); ink.clear(); }, // Ctrl+Z brings our drawings back
     destroy() { ro.disconnect(); canvas.remove(); bar.classList.add('hidden'); ac.abort(); },
   };
 }

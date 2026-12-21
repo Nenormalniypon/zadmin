@@ -227,7 +227,7 @@ function sasCheck(payload) {
   $('root').replaceChildren(el('div', { class: 'pp-card' }, [
     header('Сверьте код', operatorId ? `Оператор ID ${operatorId}` : 'Z Admin', 'cookie-9-sided', 'shield'),
     el('div', { class: 'sas-emoji', style: 'align-self:center' }, emoji.map((e) => el('span', { text: e }))),
-    el('p', { class: 'muted', text: 'Спросите оператора, какие эмодзи у него (голосом или в мессенджере). Если хоть одно отличается, нажмите «Не совпадает»: сеанс сразу закончится.' }),
+    el('p', { class: 'muted', text: 'Сверьте эмодзи с оператором. Если хоть одно отличается, нажмите «Не совпадает»: сеанс закончится.' }),
     el('div', { class: 'pp-actions' }, [no, yes]),
   ]));
 }
@@ -279,6 +279,13 @@ function chatWindow(payload) {
         const p = window.popup.pathForFile(f);
         if (!p) { say(`${f.name}: не получилось прочитать файл`); continue; }
         await window.popup.send('attach-path', p).catch((err) => say(`${f.name}: ${errText(err)}`));
+      }
+    },
+    onPasteFiles: async (list) => {
+      for (const f of list) {
+        const p = window.popup.pathForFile(f);
+        const req = p ? window.popup.send('attach-path', p) : window.popup.send('attach-data', { name: f.name, data: new Uint8Array(await f.arrayBuffer()) });
+        await req.catch((err) => say(`${f.name}: ${errText(err)}`));
       }
     },
     onWantFile: (id) => window.popup.send('want', id).catch((err) => say('Не получилось скачать: ' + errText(err))),

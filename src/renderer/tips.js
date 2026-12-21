@@ -84,16 +84,42 @@ function hide() {
   try { if (tip.matches(':popover-open')) tip.hidePopover(); } catch { /* ignore */ }
 }
 
+// title -> data-tip, so Windows never shows its own grey tooltip for it
+function take(el) {
+  const t = el.getAttribute('title');
+  el.removeAttribute('title');
+  if (t) el.dataset.tip = t;
+  else delete el.dataset.tip;
+  if (t && !el.hasAttribute('aria-label') && !el.textContent.trim()) el.setAttribute('aria-label', t.split(':')[0]);
+  // the text changed under the mouse (live ping and quality, a toggle): the open tooltip follows
+  if (el === current && tip && tip.classList.contains('in')) {
+    if (t) { fill(t); place(el); } else hide();
+  }
+}
+
 export function initTips() {
+  // A title set after the first hover (live status, a toggle switched, a dialog built on the fly) used
+  // to stay a title until the next pointerover, and Windows showed its white tooltip meanwhile.
+  // Every title is taken as soon as it appears.
+  document.querySelectorAll('[title]').forEach(take);
+  new MutationObserver((list) => {
+    for (const m of list) {
+      if (m.type === 'attributes') {
+        if (m.target.hasAttribute('title')) take(m.target);
+        continue;
+      }
+      for (const n of m.addedNodes) {
+        if (n.nodeType !== 1) continue;
+        if (n.hasAttribute('title')) take(n);
+        n.querySelectorAll('[title]').forEach(take);
+      }
+    }
+  }).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['title'] });
+
   document.addEventListener('pointerover', (e) => {
     const el = e.target instanceof Element ? e.target.closest('[title], [data-tip]') : null;
     if (!el || el === current) return;
-    if (el.hasAttribute('title')) {
-      const t = el.getAttribute('title');
-      el.removeAttribute('title');
-      if (t) el.dataset.tip = t;
-      if (t && !el.hasAttribute('aria-label') && !el.textContent.trim()) el.setAttribute('aria-label', t.split(':')[0]);
-    }
+    if (el.hasAttribute('title')) take(el);
     if (!el.dataset.tip) return;
     hide();
     current = el;

@@ -11,28 +11,28 @@ const KEY = 'zadmin.tbHidden';
 // group -> items; an item may hide several elements (a button with its menu arrow, both microphones)
 const GROUPS = [
   { g: 'session', title: 'Сеанс', items: [
-    { ids: ['tb1'], label: 'Настройки сеанса (1)' },
-    { ids: ['tb2'], label: 'Кодировщик (2)' },
-    { ids: ['tb3'], label: 'Менеджер файлов (3)' },
+    { ids: ['tb1'], label: 'Настройки сеанса' },
+    { ids: ['tb2'], label: 'Кодировщик' },
+    { ids: ['tb3'], label: 'Менеджер файлов' },
   ] },
   { g: 'view', title: 'Вид', items: [
-    { ids: ['tb4'], label: 'Звук удалённого ПК (4)' },
-    { ids: ['tb5', 'tb5menu'], label: 'Показ экрана (5) и выбор монитора' },
-    { ids: ['tb6'], label: 'Полный экран (6)' },
+    { ids: ['tb4'], label: 'Звук удалённого ПК' },
+    { ids: ['tb5', 'tb5menu'], label: 'Показ экрана и выбор монитора' },
+    { ids: ['tb6'], label: 'Полный экран' },
     { ids: ['tbSys'], label: 'Сведения о ПК' },
     { ids: ['tbKeys'], label: 'Сочетания клавиш' },
     { ids: ['tbShot'], label: 'Снимок экрана' },
     { ids: ['tbZoom'], label: 'Масштаб' },
-    { ids: ['tbPip'], label: 'Окно поверх всех' },
+    { ids: ['tbPip'], label: 'Компактное окно' },
   ] },
   { g: 'control', title: 'Управление', items: [
-    { ids: ['tbMouse'], label: 'Мышь' },
+    { ids: ['tbMouse'], label: 'Управление мышью' },
     { ids: ['tbGame'], label: 'Игровой режим' },
-    { ids: ['tbMic', 'tbPeerMic'], label: 'Микрофоны' },
+    { ids: ['tbMic', 'tbPeerMic'], label: 'Мой микрофон и микрофон пользователя' },
     { ids: ['tbVolume'], label: 'Громкость' },
   ] },
   { g: 'draw', title: 'Рисование', items: [
-    { ids: ['tbDraw'], label: 'Рисовать' },
+    { ids: ['tbDraw'], label: 'Рисование' },
     { ids: ['tbGhost'], label: 'Мой курсор' },
     { ids: ['tbPoint'], label: 'Указка' },
   ] },

@@ -376,26 +376,26 @@ const MAP = {
   volume_up: 'speaker', volume_down: 'speaker', volume_off: ['speaker', null, 'no'], headphones: 'headphones',
   mic: 'mic', mic_off: ['mic', null, 'no'], record_voice_over: ['person', null, 'wave'], voice_over_off: ['person', null, 'no'], voice_chat: ['chat', null, 'wave'],
   mouse: 'mouse', ads_click: 'ring', arrow_selector_tool: 'cursor', near_me: 'cursor', input: ['keyboard', null, 'arrow'], pan_tool: 'hand', back_hand: 'hand',
-  keyboard: 'keyboard', keyboard_command_key: 'keyboard', sports_esports: 'gamepad',
+  keyboard: 'keyboard', keyboard_command_key: 'keyboard', sports_esports: 'gamepad', person: 'person', person_add: ['person', null, 'plus'],
   chat: 'chat', forum: 'chat2', reply: ['chat', null, 'arrow'], tooltip: 'chat', send: 'mail', forward: ['arrowRight', 'grn'], share: 'mail', attach_file: 'clip',
   shield: 'shield', verified_user: 'shield', shield_person: ['shield', null, 'person'], add_moderator: ['shield', null, 'plus'], enhanced_encryption: 'lock', gavel: 'gavel',
   lan: 'network', link: 'link', person: 'person', group: 'people', badge: 'card',
   content_paste: 'clipboard', content_paste_go: ['clipboard', null, 'arrow'], content_copy: 'copy',
   edit: 'pencil', draw: 'pencil', create: 'pencil', pen_size_2: 'pencil', ink_highlighter: 'marker', colorize: 'dropper', format_color_fill: 'bucket', ink_eraser: 'eraser',
   palette: 'palette', colors: 'palette', contrast: ['sun', null, null], brightness_auto: 'sun', light_mode: 'sun', sunny: 'sun', dark_mode: 'moon',
-  zoom_in: 'magnifier', visibility: 'eye', screenshot_monitor: 'camera', crop: 'crop', crop_free: 'crop', crop_landscape: 'crop',
+  zoom_in: 'magnifier', search: 'magnifier', visibility: 'eye', screenshot_monitor: 'camera', crop: 'crop', crop_free: 'crop', crop_landscape: 'crop',
   history: 'clock', progress_activity: 'hourglass', delete: 'bin', delete_sweep: 'bin',
   download: 'arrowDown', downloading: 'arrowDown', deployed_code_update: ['drive', null, 'update'], upload: ['arrowDown', 'blue'], arrow_upward: ['arrowDown', 'blue'],
   call_received: ['arrowDown', 'grn'], call_made: ['arrowRight', 'blue'], north_east: ['arrowRight', 'blue'], arrow_forward: ['arrowRight', 'grn'], arrow_back: ['arrowRight', 'grn'],
   chevron_left: ['arrowRight', 'blue'], arrow_drop_down: ['arrowDown', 'blue'],
-  refresh: 'refresh', cached: 'refresh', undo: 'undo',
+  refresh: 'refresh', cached: 'refresh', undo: 'undo', redo: 'undo', shape_line: 'square',
   check: 'check', check_circle: 'okCircle', radio_button_checked: 'radioOn', radio_button_unchecked: 'radioOff',
   close: 'closeX', remove: 'minus', block: 'block', info: 'info', warning: 'warning', error: 'error',
   play_arrow: 'play', stop: 'stop', square: 'square', rectangle: 'square', circle: 'dot',
   call_end: 'phoneEnd', logout: 'logout', speed: 'speed', home: 'home', science: 'flask', star: 'star', power_settings_new: 'power',
 };
 // these point the other way round
-const MIRROR = new Set(['arrow_back', 'chevron_left']);
+const MIRROR = new Set(['arrow_back', 'chevron_left', 'redo']);
 const ROTATE = { upload: 180, arrow_upward: 180, north_east: -45, call_made: -45 };
 
 module.exports = { G, OUT, B, O, MAP, MIRROR, ROTATE };

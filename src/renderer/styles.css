@@ -374,6 +374,20 @@ body.in-session .topbar { display: none; }
 .bubble.theirs { align-self: flex-start; border-bottom-left-radius: 6px; background: var(--md-sys-color-surface-container-highest); transform-origin: 0 100%; }
 @keyframes bubble-in { from { opacity: 0; transform: scale(.6); } }
 .chat-input { display: flex; align-items: center; gap: 8px; padding: 10px 10px 12px 14px; }
+/* Ctrl+V: what will be sent, above the input */
+.chat-pending { display: flex; gap: 8px; padding: 8px 12px 0; overflow-x: auto; }
+.chat-pending.hidden { display: none; }
+.cp-item { position: relative; flex: none; display: flex; align-items: center; gap: 8px; max-width: 230px; padding: 6px 30px 6px 6px; border-radius: 14px;
+  background: var(--md-sys-color-surface-container-highest); color: var(--md-sys-color-on-surface); animation: cp-in .18s ease-out; }
+@keyframes cp-in { from { opacity: 0; transform: translateY(6px) scale(.97); } }
+.cp-thumb { width: 44px; height: 44px; border-radius: 10px; object-fit: cover; flex: none; background: var(--md-sys-color-surface-container); }
+.cp-ico { width: 44px; height: 44px; border-radius: 10px; display: grid; place-items: center; flex: none; background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
+.cp-text { min-width: 0; display: flex; flex-direction: column; }
+.cp-name { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cp-text small { font-size: 11px; color: var(--md-sys-color-on-surface-variant); }
+.cp-x { all: unset; position: absolute; top: 4px; right: 4px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; cursor: pointer; color: var(--md-sys-color-on-surface-variant); }
+.cp-x:hover { background: color-mix(in srgb, var(--md-sys-color-on-surface) 10%, transparent); }
+.cp-x m3e-icon { --m3e-icon-size: 16px; font-size: 16px; }
 .chat-field {
   flex: 1; min-width: 0; padding: 12px 16px; border-radius: 999px; border: 0; outline: none; font: 14px "Segoe UI", sans-serif;
   background: var(--md-sys-color-surface-container-highest); color: inherit; transition: border-radius .25s;
@@ -823,7 +837,8 @@ body.compact .toasts { bottom: 8px; }
 
 /* ---------- tooltips ---------- */
 .m3-tip { position: fixed; inset: auto; margin: 0; z-index: 100; max-width: 280px; padding: 6px 10px; border: 0; border-radius: 8px;
-  background: var(--md-sys-color-inverse-surface); color: var(--md-sys-color-inverse-on-surface);
+  /* the theme's own surface (dark in a dark theme), not M3's inverse one, which turned white there */
+  background: var(--md-sys-color-surface-container-highest); color: var(--md-sys-color-on-surface); box-shadow: 0 4px 14px rgba(0, 0, 0, .28);
   font-size: 12.5px; line-height: 1.4; pointer-events: none; opacity: 0; transform: translateY(-4px) scale(.96); transform-origin: top center;
   transition: opacity .14s, transform .22s cubic-bezier(.2, .9, .3, 1.2); }
 .m3-tip.above { transform-origin: bottom center; transform: translateY(4px) scale(.96); }
@@ -946,3 +961,40 @@ html.style-xp.xp-dark .tbh-group { border-color: #454545; }
 html.style-xp .tbh-item > m3e-icon { font-size: 18px; }
 /* a partly shown group: the XP check box shows a filled square, like XP's "some" state */
 html.style-xp .tbh-head .xp-replaced.mixed + .xp-check { background: linear-gradient(#21a121, #21a121) center / 7px 7px no-repeat, linear-gradient(135deg, #dcdcd7 0%, #f6f6f3 60%, #ffffff 100%); }
+
+/* ---------- Steam: relay servers (⚙ → Туннели) ---------- */
+.pop-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px; max-height: 260px; overflow: auto; padding: 2px; }
+.pop { all: unset; box-sizing: border-box; display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto auto; column-gap: 8px; padding: 8px 12px; border-radius: 14px; cursor: pointer;
+  background: var(--md-sys-color-surface-container-high); outline: 2px solid transparent; outline-offset: -2px; transition: outline-color .15s, background .15s; }
+.pop:hover { background: var(--md-sys-color-surface-container-highest); }
+.pop.selected { outline-color: var(--md-sys-color-primary); }
+.pop-title { font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pop-sub { grid-column: 1; }
+.pop-ping { grid-column: 2; grid-row: 1 / span 2; align-self: center; font-size: 12.5px; font-variant-numeric: tabular-nums; font-weight: 600; }
+.pop-ping.good { color: #2e9d55; } .pop-ping.ok { color: #c08a00; } .pop-ping.bad { color: var(--md-sys-color-error); }
+
+/* ---------- Steam: invite friends (host) ---------- */
+.sf-wrap { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; background: rgb(0 0 0 / .35); animation: sf-fade .15s ease-out; }
+.sf-wrap.hidden { display: none; }
+@keyframes sf-fade { from { opacity: 0; } }
+.sf-box { width: min(440px, calc(100vw - 32px)); max-height: min(560px, calc(100vh - 64px)); display: flex; flex-direction: column; gap: 8px; padding: 16px; border-radius: 28px;
+  background: var(--md-sys-color-surface-container-high); color: var(--md-sys-color-on-surface); box-shadow: 0 12px 40px rgb(0 0 0 / .35); animation: sf-in .2s cubic-bezier(.2, 0, 0, 1); }
+@keyframes sf-in { from { transform: translateY(12px) scale(.98); opacity: 0; } }
+.sf-head { display: flex; align-items: center; gap: 8px; font-size: 18px; padding-left: 6px; }
+.sf-note { padding: 0 6px; }
+.sf-list { overflow: auto; display: flex; flex-direction: column; gap: 4px; min-height: 60px; }
+.sf-item { display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 10px; border-radius: 16px; background: var(--md-sys-color-surface-container); }
+.sf-item.offline { opacity: .55; }
+.sf-ava { width: 40px; height: 40px; border-radius: 12px; flex: none; object-fit: cover; }
+.sf-ava-empty { display: grid; place-items: center; background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
+.sf-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.sf-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sf-zadmin { color: var(--md-sys-color-primary); font-weight: 600; }
+.sf-search { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 14px; border-radius: 22px; flex: none;
+  background: var(--md-sys-color-surface-container-highest); color: var(--md-sys-color-on-surface-variant); }
+.sf-search:focus-within { outline: 2px solid var(--md-sys-color-primary); outline-offset: -2px; }
+.sf-search-input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--md-sys-color-on-surface); font: inherit; font-size: 15px; }
+.sf-search-input::placeholder { color: var(--md-sys-color-on-surface-variant); }
+.sf-search-input::-webkit-search-cancel-button { cursor: pointer; }
+.sf-item.hidden, .sf-none.hidden { display: none; }
+.sf-none { padding: 12px 6px; }

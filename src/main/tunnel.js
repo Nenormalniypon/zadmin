@@ -59,7 +59,7 @@ const PROVIDERS = {
   },
   steam: {
     label: 'Steam',
-    note: 'Через серверы Steam, как игры по сети. У обоих должен быть запущен Steam, в профиле будет видно «Spacewar». Ссылка вида zsteam://.',
+    note: 'Через серверы Steam. У обоих должен быть запущен Steam, в профиле будет видно «Spacewar».',
     kind: 'steam',
     host: /(?!)/,
     ipHeader: null,

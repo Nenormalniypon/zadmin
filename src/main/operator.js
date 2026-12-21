@@ -20,8 +20,23 @@ function createOperator({ identity, ui, handleMain, popups, isHostBusy, settings
   const kb = createKbHook();
   let hist = null; // this session's history entry
   let hostId = '';
+  let conn = null;   // link, password and rights of this session: used again to reconnect
+  let relink = null; // { until, tries, timer, client } while the connection is being brought back
+
+  const RESUME_WAIT_MS = 10 * 60 * 1000; // the host waits as long
+  const RELINK_EVERY_MS = 3000;
+  // answers that mean the session is really over (no point in trying again)
+  const FINAL = /^(Неверный пароль|Эта ссылка уже использована|Сессия больше недействительна|Другая сторона не подтвердила|Не удалось проверить ID|Ответ хоста не расшифровался|Неверная ссылка|Пароль состоит)/;
 
   function end(reason, why = '') {
+    const live = !!client || !!relink;
+    if (relink) {
+      clearTimeout(relink.timer);
+      const rc = relink.client;
+      relink = null;
+      if (rc && rc !== client) { rc.removeAllListeners(); rc.close(); }
+    }
+    conn = null;
     if (popups) popups.close('reply');
     kb.stop();
     compactOff();
@@ -32,41 +47,96 @@ function createOperator({ identity, ui, handleMain, popups, isHostBusy, settings
     store.closeAll().catch(() => {});
     if (c) {
       c.removeAllListeners();
+      try { c.sendSignal({ bye: true }); } catch { /* closed already */ } // the host stops waiting for us
       c.close();
-      ui.send('op:ended', reason || null);
+    }
+    if (live) ui.send('op:ended', reason || null);
+  }
+
+  // events of one signaling connection; `mine()` says whether it is still the one in use
+  function wire(c, mine) {
+    c.on('permission', (g) => {
+      if (!mine()) return;
+      if (!Object.values(g).some(Boolean)) return end('Хост отклонил подключение');
+      granted = g;
+      if (c.resumed) { // came back after a drop: same session, same window
+        if (!c.host || c.host.id !== hostId) return end('После переподключения ответил другой компьютер (другой ID), сеанс завершён');
+        if (relink) { clearTimeout(relink.timer); relink = null; }
+        client = c;
+        ui.send('op:link', { up: true, granted: g });
+        return;
+      }
+      if (!hist) hist = history.start({ role: 'op', peer: hostId, rights: P.PERMS.filter((k) => g[k]) });
+      ui.send('op:permission', g);
+    });
+    c.on('signal', (data) => {
+      if (!mine()) return;
+      if (data && data.bye) return end(typeof data.bye === 'string' ? data.bye.slice(0, 200) : 'Хост завершил сессию');
+      if (!granted) return;
+      const d = require('./steamNet').filterSignal(data, settings);
+      if (d) ui.send('op:signal', d);
+    });
+    c.on('closed', (reason) => {
+      if (client !== c) return;
+      if (granted && conn) lost(); // in the middle of the session: the internet dropped, wait for it
+      else end(reason);
+    });
+  }
+
+  function lost() {
+    const c = client;
+    client = null;
+    if (c) { c.removeAllListeners(); c.close(); }
+    kb.stop();
+    relink = { until: Date.now() + RESUME_WAIT_MS, tries: 0, timer: null, client: null };
+    ui.send('op:link', { up: false, waitMs: RESUME_WAIT_MS });
+    tryRelink();
+  }
+  async function tryRelink() {
+    const r = relink;
+    if (!r || !conn) return;
+    if (Date.now() > r.until) return end('Связь с пользователем не вернулась за 10 минут');
+    r.tries += 1;
+    const c = new OperatorClient(identity);
+    c.resumed = true;
+    r.client = c;
+    wire(c, () => client === c || (relink === r && r.client === c));
+    try {
+      const res = await c.connect(conn);
+      if (relink !== r) { c.close(); return; }
+      if (res.hostId !== hostId) return end('После переподключения ответил другой компьютер (другой ID), сеанс завершён');
+      // the host answers with the rights right away ('permission' above)
+    } catch (err) {
+      c.removeAllListeners();
+      c.close();
+      if (relink !== r) return;
+      if (FINAL.test(err.message)) return end(err.message);
+      ui.send('op:link', { up: false, error: err.message, tries: r.tries });
+      r.timer = setTimeout(tryRelink, RELINK_EVERY_MS);
     }
   }
 
   handleMain('op:connect', async ({ link, password, viewOnly } = {}) => {
-    if (client) return { ok: false, error: 'Подключение уже идёт' };
+    if (client || relink) return { ok: false, error: 'Подключение уже идёт' };
     if (isHostBusy()) return { ok: false, error: 'Сначала остановите свою сессию: одновременно может быть только одна' };
     if (chatFiles) await chatFiles.clear(); // files from the last session's chat (kept until now so they could still be saved)
 
     const requested = { view_screen: true, control_input: !viewOnly, force_control: !viewOnly, file_manager: !viewOnly, clipboard: !viewOnly, voice_chat: !viewOnly, system_audio: true, draw: true, pointer: true, ghost: true, screenshot: true };
     const c = new OperatorClient(identity);
     client = c;
+    wire(c, () => client === c); // before connecting: a remembered operator gets its rights right away
     try {
       const lab = settings ? settings.get('lab', null) || {} : {};
-      const { hostId: hid, encrypted } = await c.connect({ link, password, requested, encrypt: lab.encSignal !== false });
+      if (settings && /^zsteam:/i.test(String(link || '').trim())) settings.set('steamUsed', true);
+      const opts = { link, password, requested, encrypt: lab.encSignal !== false };
+      const { hostId: hid, encrypted } = await c.connect(opts);
+      if (client === c) conn = opts;
       if (encrypted) ui.send('op:notice', 'Служебный канал зашифрован (AES-256-GCM)');
       hostId = hid;
       if (client !== c) { c.close(); return { ok: false, error: 'Отменено' }; }
-      c.on('permission', (g) => {
-        if (client !== c) return;
-        if (!Object.values(g).some(Boolean)) return end('Хост отклонил подключение');
-        granted = g;
-        if (!hist) hist = history.start({ role: 'op', peer: hostId, rights: P.PERMS.filter((k) => g[k]) });
-        ui.send('op:permission', g);
-      });
-      c.on('signal', (data) => {
-        if (client !== c || !granted) return;
-        const d = require('./steamNet').filterSignal(data, settings);
-        if (d) ui.send('op:signal', d);
-      });
-      c.on('closed', (reason) => { if (client === c) end(reason); });
       return { ok: true, hostId: hid, myId: identity.id };
     } catch (err) {
-      if (client === c) client = null;
+      if (client === c) { client = null; c.removeAllListeners(); c.close(); }
       return { ok: false, error: err.message };
     }
   });
@@ -230,7 +300,7 @@ function createOperator({ identity, ui, handleMain, popups, isHostBusy, settings
     return r;
   });
 
-  return { isBusy: () => !!client, grant: () => granted, end };
+  return { isBusy: () => !!client || !!relink, grant: () => granted, end };
 }
 
 module.exports = { createOperator, PERMS: P.PERMS };

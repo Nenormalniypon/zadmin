@@ -1,6 +1,6 @@
 {
   "name": "z-admin",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "Удалённый доступ к компьютеру",
   "main": "src/main/index.js",
   "author": "zkito",
@@ -11,7 +11,7 @@
     "build:icon": "electron scripts/make-icon.js",
     "prestart": "node scripts/steam-api.js && npm run build:renderer",
     "start": "electron .",
-    "dist": "node scripts/steam-api.js && node scripts/build-renderer.js --minify && electron-builder --win dir --publish never && node scripts/pack-launcher.js && node scripts/check-package.js"
+    "dist": "node scripts/steam-api.js && node scripts/build-renderer.js --minify && node scripts/build-audiocap.js && electron-builder --win dir --publish never && node scripts/pack-launcher.js && node scripts/check-package.js"
   },
   "dependencies": {
     "koffi": "^3.3.6",
@@ -44,12 +44,14 @@
       "THIRD-PARTY-NOTICES.txt",
       "!**/node_modules/@koromix/**/*.lib",
       "!**/*.md",
-      "vendor/steam/steam_api64.dll"
+      "vendor/steam/steam_api64.dll",
+      "vendor/audio/zaudiocap.exe"
     ],
     "asar": true,
     "asarUnpack": [
       "**/node_modules/@koromix/**/*.node",
-      "vendor/steam/*.dll"
+      "vendor/steam/*.dll",
+      "vendor/audio/*.exe"
     ],
     "compression": "maximum",
     "win": {

@@ -47,7 +47,50 @@ function croppedTrack(src, getCrop) {
   return gen;
 }
 
-async function captureSystemAudio() {
+// The computer sound WITHOUT Z Admin's own sound: otherwise the operator's voice, played here, went
+// back to the operator inside the computer sound and they heard themselves (main/sysAudio.js, a small
+// helper on Windows 10 2004+). The PCM it sends becomes a normal track through an AudioWorklet.
+async function captureWithoutSelf(onLog) {
+  const z = window.zadmin.host;
+  if (!z.sysAudioStart) throw new Error('нет в этой сборке');
+  let ctx = null;
+  let unsub = null;
+  let id = 0;
+  try {
+    ctx = new AudioContext({ sampleRate: 48000, latencyHint: 'interactive' });
+    await ctx.audioWorklet.addModule(new URL('pcmWorklet.js', location.href).href);
+    const node = new AudioWorkletNode(ctx, 'pcm-player', { numberOfInputs: 0, outputChannelCount: [2] });
+    const dest = ctx.createMediaStreamDestination();
+    dest.channelCount = 2;
+    node.connect(dest);
+    unsub = z.onSysAudio((data) => {
+      const u8 = data instanceof Uint8Array ? data : new Uint8Array(data);
+      const ab = u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength);
+      node.port.postMessage(ab, [ab]);
+    });
+    const r = await z.sysAudioStart();
+    if (!r || !r.ok) throw new Error((r && r.error) || 'не запустился');
+    id = r.id;
+    await ctx.resume();
+    const track = dest.stream.getAudioTracks()[0];
+    const stopTrack = track.stop.bind(track);
+    track.stop = () => { stopTrack(); unsub(); z.sysAudioStop(id).catch(() => {}); ctx.close().catch(() => {}); };
+    onLog('Звук компьютера: без звука самого Z Admin, оператор не слышит свой голос');
+    return track;
+  } catch (err) {
+    if (unsub) unsub();
+    if (id) z.sysAudioStop(id).catch(() => {});
+    if (ctx) ctx.close().catch(() => {});
+    throw err;
+  }
+}
+
+async function captureSystemAudio(onLog = () => {}) {
+  try {
+    return await captureWithoutSelf(onLog);
+  } catch (err) {
+    onLog('Звук компьютера: обычный захват (' + err.message + '), голос оператора может вернуться к нему эхом');
+  }
   // Chromium only gives desktop (loopback) audio together with a desktop video request.
   const s = await navigator.mediaDevices.getUserMedia({
     audio: { mandatory: { chromeMediaSource: 'desktop' } },
@@ -63,7 +106,9 @@ async function captureSystemAudio() {
  * against `granted` here AND in the main process. `granted` is updated in
  * place when the host adds rights later in the session.
  */
-export function startHostSession({ granted, voiceEl, onLog, onEnded, onMicState, onChat, onPermRequest, onPeerInfo, onChatFile }) {
+// gen / firstSignal: a new connection after the operator's internet dropped starts from its offer;
+// onRestart(offer): the operator sent an offer of another connection, start a new one with it
+export function startHostSession({ granted, voiceEl, gen = 0, firstSignal = null, onLog, onEnded, onRestart, onMicState, onChat, onPermRequest, onPeerInfo, onChatFile }) {
   let chatFiles = null; // files in the chat: the operator (0.5.6+) opens a 'chatfile' channel
   const z = window.zadmin.host;
   const pc = new RTCPeerConnection(rtcConfig());
@@ -83,6 +128,9 @@ export function startHostSession({ granted, voiceEl, onLog, onEnded, onMicState,
   let firstOffer = true;
   let offerBusy = null; // sdp of the offer being answered right now
   let disconnectTimer = null;
+  let worked = gen > 0;      // the path worked once: a drop now waits for the operator to reconnect
+  let peerResume = false;
+  let micMuted = false;      // kept for a mic that opens later (a new connection after a drop)    // the operator's version reconnects by itself after a drop
   let cropTimer = 0;   // "Только игра": follows the window
   let crop = null;
   let statsTimer = 0;
@@ -97,7 +145,12 @@ export function startHostSession({ granted, voiceEl, onLog, onEnded, onMicState,
     onLog(`WebRTC: ${pc.connectionState}`);
     clearTimeout(disconnectTimer);
     // the tunnel only carries the handshake; the picture needs a direct path (or TURN) between the two PCs
-    if (pc.connectionState === 'failed') end('Не удалось установить прямое соединение с оператором: сети обоих компьютеров его не пропускают. Помогает прямое подключение через Radmin VPN или свой TURN-сервер (⚙ → Туннели)');
+    if (pc.connectionState === 'connected') worked = true;
+    if (worked && (pc.connectionState === 'failed' || pc.connectionState === 'disconnected')) {
+      onLog('Связь с оператором пропала, ждём, пока он переподключится');
+      return;
+    }
+    if (pc.connectionState === 'failed') end('Не удалось соединиться с оператором напрямую: сети обоих компьютеров это не пропускают. Поможет Radmin VPN или свой TURN-сервер (⚙ → Туннели)');
     if (pc.connectionState === 'closed') end();
     if (pc.connectionState === 'disconnected') disconnectTimer = setTimeout(() => end('Связь с оператором потеряна'), 8000);
   });
@@ -110,6 +163,8 @@ export function startHostSession({ granted, voiceEl, onLog, onEnded, onMicState,
     if (ch.label === 'control') {
       control = ch;
       ch.onopen = onControlOpen;
+      // an older operator closes it when it ends the session (it doesn't reconnect)
+      ch.onclose = () => { if (!ended && !peerResume && pc.connectionState !== 'closed') end('Оператор отключился'); };
       if (ch.readyState === 'open') onControlOpen();
       ch.onmessage = (m) => {
         let msg;
@@ -242,6 +297,7 @@ export function startHostSession({ granted, voiceEl, onLog, onEnded, onMicState,
         if (granted.draw) z.drawAllow(msg.value === true).catch(() => {});
         return;
       case P.DC_PEER_INFO:
+        peerResume = msg.resume === 1;
         if (typeof msg.version === 'string') onPeerInfo && onPeerInfo({ version: msg.version.slice(0, 20), build: typeof msg.build === 'string' ? msg.build.slice(0, 64) : '' });
         return;
       case P.DC_PERM_REQUEST:
@@ -347,7 +403,7 @@ export function startHostSession({ granted, voiceEl, onLog, onEnded, onMicState,
       audioTried.sys = true;
       try {
         tell('Пользователь включает звук компьютера…');
-        sysAudioTrack = await limit('Звук компьютера', captureSystemAudio(), 10000);
+        sysAudioTrack = await limit('Звук компьютера', captureSystemAudio(onLog), 10000);
         if (sysAudioTrack) {
           screenStream.addTrack(sysAudioTrack);
           audioSender = pc.addTrack(sysAudioTrack, screenStream);
@@ -363,6 +419,7 @@ export function startHostSession({ granted, voiceEl, onLog, onEnded, onMicState,
         tell('Пользователь включает микрофон…');
         const opened = await limit('Микрофон', openMicStream(), 10000);
         micStream = opened.stream;
+        if (micMuted) micStream.getAudioTracks().forEach((t) => { t.enabled = false; });
         if (opened.fallback) send({ notice: 'Выбранный у пользователя микрофон не открылся, взяли микрофон Windows по умолчанию' });
         micStream.getTracks().forEach((t) => pc.addTrack(t, micStream));
         onMicState && onMicState(true);
@@ -377,8 +434,13 @@ export function startHostSession({ granted, voiceEl, onLog, onEnded, onMicState,
     }
   }
 
-  unsubs.push(z.onSignal(async (data) => {
+  async function onSignal(data) {
     if (ended) return;
+    // an offer of a new connection (the operator came back after a drop): this one is replaced
+    if (data.sdp && data.sdp.type === 'offer' && (Number(data.gen) || 0) !== gen) {
+      if (onRestart && Number(data.gen) > gen) onRestart(data);
+      return;
+    }
     try {
       if (data.sdp && data.sdp.type === 'offer' && typeof data.sdp.sdp === 'string') {
         if (offerBusy === data.sdp.sdp) { onLog('Оператор повторил предложение, первое ещё обрабатывается'); return; }
@@ -408,13 +470,16 @@ export function startHostSession({ granted, voiceEl, onLog, onEnded, onMicState,
       send({ status: 'У пользователя ошибка WebRTC: ' + err.message, fatal: true });
       end();
     }
-  }));
+  }
+  unsubs.push(z.onSignal(onSignal));
+  if (firstSignal) onSignal(firstSignal);
   unsubs.push(z.onEnded(() => end()));
   unsubs.push(z.onTakeover(() => ctl({ type: P.DC_TAKEOVER })));
   unsubs.push(z.onStroke((m) => ctl({ type: P.DC_DRAW, ...m })));
   unsubs.push(z.onStrokeClear(() => ctl({ type: P.DC_DRAW_CLEAR })));
 
-  function end(reason) {
+  // quiet: replaced by a new connection, the session itself goes on
+  function end(reason, quiet = false) {
     if (ended) return;
     ended = true;
     clearTimeout(disconnectTimer);
@@ -426,11 +491,13 @@ export function startHostSession({ granted, voiceEl, onLog, onEnded, onMicState,
     micStream && micStream.getTracks().forEach((t) => t.stop());
     if (voiceEl) voiceEl.srcObject = null;
     try { pc.close(); } catch { /* ignore */ }
-    onEnded(reason);
+    if (!quiet) onEnded(reason);
   }
 
   return {
     end,
+    dispose: () => end(null, true),
+    get gen() { return gen; },
     sendControl: ctl,
     get chatFiles() { return chatFiles; },
     /** rights changed during the session */
@@ -442,6 +509,6 @@ export function startHostSession({ granted, voiceEl, onLog, onEnded, onMicState,
       ctl({ type: P.DC_GRANT, granted: { ...granted } });
       if (granted.clipboard && (!hadClip || granted.file_manager)) startClipboard();
     },
-    setMicMuted: (muted) => { micStream && micStream.getAudioTracks().forEach((t) => { t.enabled = !muted; }); },
+    setMicMuted: (muted) => { micMuted = !!muted; micStream && micStream.getAudioTracks().forEach((t) => { t.enabled = !muted; }); },
   };
 }

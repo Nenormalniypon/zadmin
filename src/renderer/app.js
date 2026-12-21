@@ -29,6 +29,7 @@ import { initXpControls } from './xpControls.js';
 import { initToolbarHide } from './toolbarHide.js';
 import { initHost } from './hostUi.js';
 import { initOperator } from './operatorUi.js';
+import { initSteamUi } from './steamUi.js';
 import { logoColors, logoSvg, logoPng } from './logo.js';
 import { sounds, initSounds } from './sounds.js';
 
@@ -123,7 +124,22 @@ async function initAppDialog() {
     const admin = await window.zadmin.app.isAdmin();
     $('adminState').textContent = admin ? 'Z Admin запущен с правами администратора' : 'Z Admin запущен без прав администратора';
     $('btnRestartAdmin').disabled = admin;
+    const a = await window.zadmin.app.alwaysAdminGet();
+    $('setAlwaysAdmin').checked = a.on && a.task;
   }
+  $('setAlwaysAdmin').addEventListener('change', () => setTimeout(async () => {
+    const sw = $('setAlwaysAdmin');
+    const on = sw.checked;
+    sw.disabled = true;
+    const r = await window.zadmin.app.alwaysAdminSet(on);
+    sw.disabled = false;
+    if (!r.ok) { sw.checked = !on; toast(r.error); return; }
+    if (!on) { toast('Выключено: Z Admin снова запускается как обычно'); return; }
+    if (await window.zadmin.app.isAdmin()) { toast('Готово: дальше Z Admin будет запускаться с правами администратора без вопросов'); return; }
+    // switched on in a copy without rights: open the elevated one now, without UAC
+    toast('Готово, перезапускаем с правами администратора…');
+    setTimeout(async () => { if (!(await window.zadmin.app.alwaysAdminRelaunch())) toast('Перезапустите Z Admin, чтобы он открылся с правами администратора'); }, 900);
+  }, 0));
   $('btnRestartAdmin').addEventListener('click', async () => {
     const yes = await ask({ title: 'Перезапустить от имени администратора?', text: 'Windows спросит разрешение. Программа закроется и откроется снова.', ok: 'Перезапустить' });
     if (!yes) return;
@@ -151,6 +167,12 @@ async function initAppDialog() {
   let tunnelBusy = null; // id being installed
   async function renderTunnels(list) {
     const [{ selected }, st] = await Promise.all([window.zadmin.app.tunnels(), list ? Promise.resolve(list) : window.zadmin.app.tunnelsStatus()]);
+    // the Steam server choice only matters for the Steam tunnel
+    const steamBox = $('steamPopsBox');
+    if (steamBox) {
+      steamBox.classList.toggle('hidden', selected !== 'steam');
+      if (selected === 'steam') window.dispatchEvent(new Event('zadmin:steam-pops'));
+    }
     $('tunnelList').replaceChildren(...st.map((t) => {
       const sel = t.id === selected;
       const actions = [];
@@ -493,8 +515,8 @@ async function initAppDialog() {
     const yes = await ask({
       title: 'Очистить кэш?',
       text: st.runningFromCache
-        ? 'Программа закроется, а %TEMP%\\zacache удалится сразу после выхода. Тема и туннель вернутся к стандартным. При следующем запуске библиотеки распакуются заново и снова покажется приветствие.'
-        : 'Будут удалены %TEMP%\\zacache, кэш интерфейса, выбранная тема и туннель (вернётся Cloudflare), а при следующем открытии снова покажется приветствие. Ваш ID и доверенные операторы останутся.',
+        ? 'Программа закроется, кэш удалится после выхода. Тема и туннель вернутся к стандартным.'
+        : 'Удалятся кэш, тема и выбранный туннель. ID и доверенные операторы останутся.',
       ok: st.runningFromCache ? 'Очистить и выйти' : 'Очистить',
       danger: true,
     });
@@ -653,7 +675,7 @@ async function initAppDialog() {
     } else if (peak >= SPEECH_DB) {
       note = `Микрофон работает (пик ${peak.toFixed(0)} дБ).`;
     } else if (!t.m.nonZero) {
-      note = 'Микрофон отдаёт полную тишину. Обычно так бывает, если он выключен в Windows, занят другой программой в монопольном режиме или выбран не тот вход. Попробуйте выбрать его в списке явно, а не «Как в Windows».';
+      note = 'Микрофон отдаёт полную тишину. Проверьте, что он включён в Windows, и выберите его в списке явно, а не «Как в Windows».';
     } else {
       note = `Звук есть, но очень тихий (пик ${peak.toFixed(0)} дБ). Прибавьте уровень: Параметры Windows → Звук → Свойства устройства ввода → Громкость.`;
     }
@@ -786,5 +808,6 @@ initToolbarHide(); // ⚙ → Панель сеанса
 initTheme().catch((err) => console.error(err)).finally(refreshLogo);
 initHost();
 initOperator({ showScreen });
+initSteamUi();
 initAppDialog();
 showScreen('home');

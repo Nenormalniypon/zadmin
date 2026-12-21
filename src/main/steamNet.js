@@ -23,6 +23,10 @@ const T_MEDIA = 2;
 const T_END = 3;
 
 const CB_CONN_STATUS = 1221; // SteamNetConnectionStatusChangedCallback_t
+const CB_JOIN_REQUESTED = 337; // GameRichPresenceJoinRequested_t (a friend's invite accepted in Steam)
+const CFG_FORCE_RELAY_CLUSTER = 29; // SDRClient_ForceRelayCluster (checked by name at start)
+let inviteHandler = null;
+let forcedPop = '';
 const ST = { NONE: 0, CONNECTING: 1, FINDING_ROUTE: 2, CONNECTED: 3, CLOSED_BY_PEER: 4, PROBLEM: 5 };
 const SEND_UNRELIABLE_NONAGLE = 1;
 const SEND_RELIABLE_NONAGLE = 9;
@@ -71,6 +75,19 @@ function lib() {
     relayStatus: f('SteamAPI_ISteamNetworkingUtils_GetRelayNetworkStatus', 'int', ['uintptr_t', 'void *']),
     relayInit: f('SteamAPI_ISteamNetworkingUtils_InitRelayNetworkAccess', 'void', ['uintptr_t']),
     setCfgInt: f('SteamAPI_ISteamNetworkingUtils_SetGlobalConfigValueInt32', 'bool', ['uintptr_t', 'int', 'int32']),
+    setCfgStr: f('SteamAPI_ISteamNetworkingUtils_SetGlobalConfigValueString', 'bool', ['uintptr_t', 'int', 'str']),
+    cfgInfo: f('SteamAPI_ISteamNetworkingUtils_GetConfigValueInfo', 'str', ['uintptr_t', 'int', 'void *', 'void *']),
+    popCount: f('SteamAPI_ISteamNetworkingUtils_GetPOPCount', 'int', ['uintptr_t']),
+    popList: f('SteamAPI_ISteamNetworkingUtils_GetPOPList', 'int', ['uintptr_t', 'void *', 'int']),
+    popPing: f('SteamAPI_ISteamNetworkingUtils_GetPingToDataCenter', 'int', ['uintptr_t', 'uint32', 'void *']),
+    popDirect: f('SteamAPI_ISteamNetworkingUtils_GetDirectPingToPOP', 'int', ['uintptr_t', 'uint32']),
+    pingFresh: f('SteamAPI_ISteamNetworkingUtils_CheckPingDataUpToDate', 'bool', ['uintptr_t', 'float']),
+    utilsI: f('SteamAPI_SteamUtils_v010', 'uintptr_t', []),
+    imageSize: f('SteamAPI_ISteamUtils_GetImageSize', 'bool', ['uintptr_t', 'int', 'void *', 'void *']),
+    imageRGBA: f('SteamAPI_ISteamUtils_GetImageRGBA', 'bool', ['uintptr_t', 'int', 'void *', 'int']),
+    friendState: f('SteamAPI_ISteamFriends_GetFriendPersonaState', 'int', ['uintptr_t', 'uint64']),
+    friendAvatar: f('SteamAPI_ISteamFriends_GetMediumFriendAvatar', 'int', ['uintptr_t', 'uint64']),
+    invite: f('SteamAPI_ISteamFriends_InviteUserToGame', 'bool', ['uintptr_t', 'uint64', 'str']),
     snRun: f('SteamAPI_ISteamNetworkingSockets_RunCallbacks', 'void', ['uintptr_t']),
     listenP2P: f('SteamAPI_ISteamNetworkingSockets_CreateListenSocketP2P', 'uint32', ['uintptr_t', 'int', 'int', 'void *']),
     closeListen: f('SteamAPI_ISteamNetworkingSockets_CloseListenSocket', 'bool', ['uintptr_t', 'uint32']),
@@ -163,6 +180,7 @@ function ensure(onLog) {
   a.setRich(s.friends, 'zadmin', '1');
   state = s;
   log(`steam: вошли как ${s.name} (${s.steamId})`);
+  if (forcedPop) setPop(forcedPop);
   startPolling();
   return { steamId: s.steamId, name: s.name };
 }
@@ -305,6 +323,13 @@ function poll() {
         if (id === CB_CONN_STATUS) {
           if (len !== 712) log(`steam: неожиданный размер колбэка ${len}`);
           onStatus(readNative(p, len));
+        } else if (id === CB_JOIN_REQUESTED && len >= 8 + 1) {
+          // a friend's invite was accepted here: GameRichPresenceJoinRequested_t { uint64 friend; char connect[256] }
+          const b = readNative(p, Math.min(len, 264));
+          const from = b.readBigUInt64LE(0).toString();
+          const connect = cstr(b, 8, Math.min(256, b.length - 8));
+          log(`steam: принято приглашение от ${from}`);
+          if (inviteHandler) inviteHandler({ from, name: peerLabel(from).replace(/^Steam: /, ''), connect });
         }
       } finally {
         a.mdFree(state.pipe);
@@ -484,6 +509,122 @@ async function relayInfo(role) {
 
 function active() { return !!(listen || links.size); }
 
+// ---------------- Valve relay servers ----------------
+
+const CITIES = {
+  ams: 'Амстердам', atl: 'Атланта', bom: 'Мумбаи', can: 'Гуанчжоу', dfw: 'Даллас', dxb: 'Дубай', eat: 'Мозес-Лейк (США)',
+  eze: 'Буэнос-Айрес', fjr: 'Фуджейра', fra: 'Франкфурт', fsn: 'Фалькенштайн', gru: 'Сан-Паулу', gum: 'Гуам', hel: 'Хельсинки',
+  hkg: 'Гонконг', iad: 'Вашингтон', jnb: 'Йоханнесбург', lax: 'Лос-Анджелес', lhr: 'Лондон', lim: 'Лима', maa: 'Ченнаи',
+  mad: 'Мадрид', man: 'Манила', ord: 'Чикаго', par: 'Париж', scl: 'Сантьяго', sea: 'Сиэтл', seo: 'Сеул', sgp: 'Сингапур',
+  sha: 'Шанхай', sto: 'Стокгольм', syd: 'Сидней', tsn: 'Тяньцзинь', tyo: 'Токио', vie: 'Вена', waw: 'Варшава',
+};
+
+/** SteamNetworkingPOPID -> "sto" / "sto2": three letters, an optional fourth one in the top byte. */
+function popCode(id) {
+  const c = [(id >>> 16) & 255, (id >>> 8) & 255, id & 255].map((x) => String.fromCharCode(x)).join('');
+  const extra = (id >>> 24) & 255;
+  return (c + (extra ? String.fromCharCode(extra) : '')).replace(/[^a-z0-9]/gi, '');
+}
+
+function popCity(code) {
+  const base = code.slice(0, 3);
+  if (CITIES[base]) return CITIES[base] + (code.length > 3 ? ` ${code.slice(3)}` : '');
+  if (code.length === 4 && code[0] === 'd' && CITIES[code.slice(1)]) return CITIES[code.slice(1)] + ' (резерв)';
+  return code.toUpperCase();
+}
+
+/** Valve relay servers with the ping from this PC (ms), best first. Waits up to `waitMs` for fresh pings. */
+async function pops(waitMs = 8000) {
+  ensure();
+  const a = lib();
+  const t0 = Date.now();
+  while (!a.pingFresh(state.utils, 600) && Date.now() - t0 < waitMs) await new Promise((r) => setTimeout(r, 300));
+  const n = a.popCount(state.utils);
+  if (n <= 0) return [];
+  const buf = Buffer.alloc(4 * n);
+  const got = a.popList(state.utils, buf, n);
+  const via = Buffer.alloc(4);
+  const list = [];
+  for (let i = 0; i < got; i++) {
+    const id = buf.readUInt32LE(i * 4);
+    const code = popCode(id);
+    const ping = a.popPing(state.utils, id, via);
+    if (code && ping >= 0) list.push({ code, city: popCity(code), ping });
+  }
+  return list.sort((x, y) => x.ping - y.ping);
+}
+
+/** '' = automatic (Steam picks), else a server code from pops(). Applies to new connections. */
+function setPop(code) {
+  const c = String(code || '').toLowerCase();
+  if (c && !/^[a-z0-9]{3,4}$/.test(c)) return false;
+  forcedPop = c;
+  if (!state) return true;
+  const a = lib();
+  if (a.cfgInfo(state.utils, CFG_FORCE_RELAY_CLUSTER, null, null) !== 'SDRClient_ForceRelayCluster') return false;
+  a.setCfgStr(state.utils, CFG_FORCE_RELAY_CLUSTER, c);
+  log(`steam: сервер Valve ${c ? c + ' (' + popCity(c) + ')' : 'авто'}`);
+  return true;
+}
+
+// ---------------- friends and invites ----------------
+
+const STATES = ['не в сети', 'в сети', 'занят', 'отошёл', 'спит', 'хочет обменяться', 'хочет поиграть'];
+
+function avatarUrl(steamId) {
+  try {
+    const a = lib();
+    const img = a.friendAvatar(state.friends, BigInt(steamId));
+    if (img <= 0) return null;
+    const u = a.utilsI();
+    const w = Buffer.alloc(4); const h = Buffer.alloc(4);
+    if (!a.imageSize(u, img, w, h)) return null;
+    const W = w.readUInt32LE(0); const H = h.readUInt32LE(0);
+    if (!W || !H || W > 256 || H > 256) return null;
+    const rgba = Buffer.alloc(W * H * 4);
+    if (!a.imageRGBA(u, img, rgba, rgba.length)) return null;
+    for (let i = 0; i < rgba.length; i += 4) { const r = rgba[i]; rgba[i] = rgba[i + 2]; rgba[i + 2] = r; } // -> BGRA
+    return require('electron').nativeImage.createFromBitmap(rgba, { width: W, height: H }).toDataURL();
+  } catch { return null; }
+}
+
+/** Steam friends: who is online and who has Z Admin open (rich presence zadmin=1), those first. */
+function friends() {
+  ensure();
+  const a = lib();
+  const n = a.friendCount(state.friends, 4); // k_EFriendFlagImmediate
+  const list = [];
+  for (let i = 0; i < n; i++) {
+    const id = big(a.friendByIndex(state.friends, i, 4)).toString();
+    const st = a.friendState(state.friends, BigInt(id));
+    const zadmin = a.friendRich(state.friends, BigInt(id), 'zadmin') === '1';
+    list.push({ id, name: a.friendName(state.friends, BigInt(id)) || id, online: st > 0, status: zadmin ? 'Z Admin открыт' : STATES[st] || '', zadmin, avatar: st > 0 ? avatarUrl(id) : null });
+  }
+  return list.sort((x, y) => (y.zadmin - x.zadmin) || (y.online - x.online) || x.name.localeCompare(y.name, 'ru'));
+}
+
+const CONNECT_PREFIX = 'zadmin1 ';
+
+/** Host: send a private Steam invite carrying the link and password to one friend. */
+function invite(steamId, link, password) {
+  ensure();
+  if (!/^\d{17}$/.test(String(steamId))) throw new Error('Неверный Steam ID');
+  const connect = `${CONNECT_PREFIX}${link} ${password}`;
+  if (Buffer.byteLength(connect) > 255) throw new Error('Приглашение не помещается в Steam');
+  return lib().invite(state.friends, BigInt(steamId), connect);
+}
+
+/** Operator: fn({ from, name, link, password }) for an accepted invite whose link points to the inviter's own PC. */
+function onInvite(fn) {
+  inviteHandler = ({ from, name, connect }) => {
+    if (!connect.startsWith(CONNECT_PREFIX)) return;
+    const [link, password] = connect.slice(CONNECT_PREFIX.length).trim().split(/\s+/);
+    const m = /^zsteam:\/\/(\d{17})\/s\/[0-9a-f]{24}$/i.exec(link || '');
+    if (!m || m[1] !== from || !/^[A-Za-z0-9-]{6,40}$/.test(password || '')) { log('steam: приглашение отклонено (ссылка не на компьютер пригласившего)'); return; }
+    fn({ from, name, link, password });
+  };
+}
+
 /** ⚙ → Экспериментальное «Картинка только через Steam»: the switch is on and this is a Steam session. */
 function steamOnly(settings) {
   return !!(settings && active() && (settings.get('lab', null) || {}).steamOnly === true);
@@ -503,4 +644,4 @@ function filterSignal(data, settings) {
   return data;
 }
 
-module.exports = { steamOnly, filterSignal, setLog, ready, ensure, listenOn, stopListening, labelForLocalPort, dial, relayInfo, active, peerLabel };
+module.exports = { pops, setPop, friends, invite, onInvite, steamOnly, filterSignal, setLog, ready, ensure, listenOn, stopListening, labelForLocalPort, dial, relayInfo, active, peerLabel };

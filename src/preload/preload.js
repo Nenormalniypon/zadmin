@@ -12,9 +12,17 @@ const on = (ch) => (cb) => {
 // Every call is re-checked in the main process (sender + granted permissions).
 contextBridge.exposeInMainWorld('zadmin', {
   // files in the chat (both roles): see main/chatFiles.js
+  steam: {
+    pops: invoke('steam:pops'),
+    popSet: invoke('steam:pop-set'),
+    friends: invoke('steam:friends'),
+    invite: invoke('steam:invite'),
+    onInvite: on('op:steam-invite'),
+  },
   chatfile: {
     pick: invoke('chatfile:pick'),
     addPath: invoke('chatfile:add-path'),
+    addData: invoke('chatfile:add-data'),
     pathForFile: (f) => { try { return webUtils.getPathForFile(f) || ''; } catch { return ''; } },
     read: invoke('chatfile:read'),
     inBegin: invoke('chatfile:in-begin'),
@@ -73,6 +81,9 @@ contextBridge.exposeInMainWorld('zadmin', {
     isAdmin: invoke('app:is-admin'),
     relaunch: invoke('app:relaunch'),
     restartAdmin: invoke('app:restart-admin'),
+    alwaysAdminGet: invoke('app:always-admin-get'),
+    alwaysAdminSet: invoke('app:always-admin-set'),
+    alwaysAdminRelaunch: invoke('app:always-admin-relaunch'),
     iceServers: invoke('app:ice-servers'),
     steamRelay: invoke('app:steam-relay'),
     turnGet: invoke('app:turn-get'),
@@ -145,6 +156,10 @@ contextBridge.exposeInMainWorld('zadmin', {
     onNotice: on('host:notice'),
     onPermissionRequest: on('host:permission-request'),
     onActive: on('host:active'),
+    onLink: on('host:link'), // the operator's connection dropped / came back
+    sysAudioStart: invoke('host:sysaudio-start'),
+    sysAudioStop: invoke('host:sysaudio-stop'),
+    onSysAudio: on('host:sysaudio-data'),
     onSignal: on('host:signal'),
     onEnded: on('host:ended'),
   },
@@ -176,5 +191,6 @@ contextBridge.exposeInMainWorld('zadmin', {
     onNotice: on('op:notice'),
     onSignal: on('op:signal'),
     onEnded: on('op:ended'),
+    onLink: on('op:link'), // signaling dropped / came back
   },
 });

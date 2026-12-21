@@ -92,6 +92,7 @@
             </div>
             <div class="row">
               <m3e-button id="btnCopyAll" variant="tonal"><m3e-icon slot="icon" name="share"></m3e-icon>Копировать ссылку и пароль</m3e-button>
+              <m3e-button id="btnSteamInvite" variant="filled" class="hidden"><m3e-icon slot="icon" name="person_add"></m3e-icon>Пригласить из Steam</m3e-button>
               <m3e-button id="btnHostStop" variant="outlined"><m3e-icon slot="icon" name="stop"></m3e-icon>Остановить</m3e-button>
             </div>
             <div class="waiting">
@@ -192,35 +193,35 @@
       <div class="toolbar" id="sessionToolbar">
         <span class="tb-group" data-g="session">
           <span class="tb-items">
-          <m3e-icon-button width="narrow" id="tb1" title="1 · Настройки сеанса (права, экран, сведения)"><m3e-icon name="tune"></m3e-icon></m3e-icon-button>
-          <m3e-icon-button width="narrow" id="tb2" title="2 · Кодировщик (качество и скорость)"><m3e-icon name="speed"></m3e-icon></m3e-icon-button>
-          <m3e-icon-button width="narrow" id="tb3" title="3 · Менеджер файлов"><m3e-icon name="folder_open"></m3e-icon></m3e-icon-button>
+          <m3e-icon-button width="narrow" id="tb1" title="Настройки сеанса: права, выбор монитора и сведения о подключении"><m3e-icon name="tune"></m3e-icon></m3e-icon-button>
+          <m3e-icon-button width="narrow" id="tb2" title="Кодировщик: качество картинки, частота кадров и скорость"><m3e-icon name="speed"></m3e-icon></m3e-icon-button>
+          <m3e-icon-button width="narrow" id="tb3" title="Менеджер файлов: обмен файлами между вашим ПК и ПК пользователя"><m3e-icon name="folder_open"></m3e-icon></m3e-icon-button>
           </span>
           <button class="tb-fold" type="button" title="Свернуть: Сеанс" aria-label="Свернуть: Сеанс"><m3e-icon name="chevron_left"></m3e-icon></button>
         </span>
         <span class="tb-group" data-g="view">
           <span class="tb-items">
-          <m3e-icon-button width="narrow" id="tb4" toggle title="4 · Не слышать звук удалённого компьютера">
+          <m3e-icon-button width="narrow" id="tb4" toggle title="Звук удалённого ПК: не слышать у себя звук удалённого компьютера">
             <m3e-icon name="volume_up"></m3e-icon><m3e-icon slot="selected" name="volume_off"></m3e-icon>
           </m3e-icon-button>
           <span class="split">
-            <m3e-icon-button width="narrow" id="tb5" toggle title="5 · Не показывать мне экран удалённого компьютера">
+            <m3e-icon-button width="narrow" id="tb5" toggle title="Показ экрана: не показывать мне экран удалённого компьютера, меньше трафика">
               <m3e-icon name="desktop_windows"></m3e-icon><m3e-icon slot="selected" name="desktop_access_disabled"></m3e-icon>
             </m3e-icon-button>
-            <m3e-icon-button id="tb5menu" width="narrow" title="Выбрать монитор">
+            <m3e-icon-button id="tb5menu" width="narrow" title="Выбор монитора: выбрать, какой экран пользователя показывать">
               <m3e-menu-trigger for="monitorMenu"><m3e-icon name="arrow_drop_down"></m3e-icon></m3e-menu-trigger>
             </m3e-icon-button>
           </span>
-          <m3e-icon-button width="narrow" id="tb6" title="6 · Полноэкранный режим. Выйти: Shift+Esc"><m3e-icon name="fullscreen"></m3e-icon></m3e-icon-button>
-          <m3e-icon-button width="narrow" id="tbSys" title="Сведения о ПК пользователя и его процессы"><m3e-icon name="monitor_heart"></m3e-icon></m3e-icon-button>
-          <m3e-icon-button width="narrow" id="tbKeys" title="Сочетания клавиш: Win + D, Win + E, Alt + Tab… (в полноэкранном режиме Win работает и с клавиатуры)">
+          <m3e-icon-button width="narrow" id="tb6" title="Полный экран: окно сеанса на весь экран. Выйти: Shift+Esc"><m3e-icon name="fullscreen"></m3e-icon></m3e-icon-button>
+          <m3e-icon-button width="narrow" id="tbSys" title="Сведения о ПК: железо, система и процессы пользователя"><m3e-icon name="monitor_heart"></m3e-icon></m3e-icon-button>
+          <m3e-icon-button width="narrow" id="tbKeys" title="Сочетания клавиш: Win + D, Win + E, Alt + Tab и другие">
             <m3e-menu-trigger for="keysMenu"><m3e-icon name="keyboard_command_key"></m3e-icon></m3e-menu-trigger>
           </m3e-icon-button>
-          <m3e-icon-button width="narrow" id="tbShot" title="Снимок экрана пользователя в мой буфер обмена"><m3e-icon name="screenshot_monitor"></m3e-icon></m3e-icon-button>
+          <m3e-icon-button width="narrow" id="tbShot" title="Снимок экрана: картинка экрана пользователя сразу в ваш буфер обмена"><m3e-icon name="screenshot_monitor"></m3e-icon></m3e-icon-button>
           <m3e-icon-button width="narrow" id="tbZoom" toggle title="Масштаб: колесо приближает, перетаскивание двигает. Пока включено, мышь не управляет ПК пользователя">
             <m3e-icon name="zoom_in"></m3e-icon><m3e-icon slot="selected" name="zoom_in" filled></m3e-icon>
           </m3e-icon-button>
-          <m3e-icon-button width="narrow" id="tbPip" toggle title="Компактное окно поверх всех окон">
+          <m3e-icon-button width="narrow" id="tbPip" toggle title="Компактное окно: маленькое окно сеанса поверх всех окон">
             <m3e-icon name="picture_in_picture_alt"></m3e-icon><m3e-icon slot="selected" name="close_fullscreen"></m3e-icon>
           </m3e-icon-button>
           </span>
@@ -228,28 +229,28 @@
         </span>
         <span class="tb-group" data-g="control">
           <span class="tb-items">
-          <m3e-icon-button width="narrow" id="tbMouse" toggle selected title="Управление мышью (вкл/выкл)">
+          <m3e-icon-button width="narrow" id="tbMouse" toggle selected title="Управление мышью: включить или выключить мышь на ПК пользователя">
             <m3e-icon name="arrow_selector_tool"></m3e-icon><m3e-icon slot="selected" name="arrow_selector_tool" filled></m3e-icon>
           </m3e-icon-button>
           <m3e-icon-button width="narrow" id="tbGame" toggle title="Игровой режим: захват мыши и полный экран. Выйти: Shift+Esc">
             <m3e-icon name="sports_esports"></m3e-icon><m3e-icon slot="selected" name="sports_esports" filled></m3e-icon>
           </m3e-icon-button>
-          <m3e-icon-button width="narrow" id="tbMic" toggle class="hidden" title="Мой микрофон: вкл/выкл">
+          <m3e-icon-button width="narrow" id="tbMic" toggle class="hidden" title="Мой микрофон: включить или выключить ваш голос для пользователя">
             <m3e-icon name="mic"></m3e-icon><m3e-icon slot="selected" name="mic_off"></m3e-icon>
           </m3e-icon-button>
-          <m3e-icon-button width="narrow" id="tbPeerMic" toggle class="hidden" title="Микрофон пользователя: слышать/не слышать">
+          <m3e-icon-button width="narrow" id="tbPeerMic" toggle class="hidden" title="Микрофон пользователя: слышать его голос или выключить у себя">
             <m3e-icon name="record_voice_over"></m3e-icon><m3e-icon slot="selected" name="voice_over_off"></m3e-icon>
           </m3e-icon-button>
-          <m3e-icon-button width="narrow" id="tbVolume" title="Громкость: звук компьютера и голос"><m3e-icon name="graphic_eq"></m3e-icon></m3e-icon-button>
+          <m3e-icon-button width="narrow" id="tbVolume" title="Громкость: отдельно звук компьютера и голос пользователя"><m3e-icon name="graphic_eq"></m3e-icon></m3e-icon-button>
           </span>
           <button class="tb-fold" type="button" title="Свернуть: Управление и звук" aria-label="Свернуть: Управление и звук"><m3e-icon name="chevron_left"></m3e-icon></button>
         </span>
         <span class="tb-group" data-g="draw">
           <span class="tb-items">
-          <m3e-icon-button width="narrow" id="tbDraw" toggle title="Рисовать на экране пользователя">
+          <m3e-icon-button width="narrow" id="tbDraw" toggle title="Рисование: рисовать поверх экрана пользователя, он видит линии">
             <m3e-icon name="draw"></m3e-icon><m3e-icon slot="selected" name="draw" filled></m3e-icon>
           </m3e-icon-button>
-          <m3e-icon-button width="narrow" id="tbGhost" toggle title="Мой курсор: у пользователя на экране синяя стрелка ездит за вашей мышью, его курсор остаётся у него. Щелчок ставит круг указки">
+          <m3e-icon-button width="narrow" id="tbGhost" toggle title="Мой курсор: у пользователя по экрану ездит синяя стрелка за вашей мышью. Щелчок ставит круг указки">
             <m3e-icon name="near_me"></m3e-icon><m3e-icon slot="selected" name="near_me" filled></m3e-icon>
           </m3e-icon-button>
           <m3e-icon-button width="narrow" id="tbPoint" toggle title="Указка: щёлкните по экрану, и у пользователя в этом месте появится круг">
@@ -260,9 +261,9 @@
         </span>
         <span class="spacer"></span>
         <span class="q-dot" id="tbQuality" title="Качество связи"></span>
-        <span class="tb-ping" id="tbPing" title="Пинг до компьютера пользователя"></span>
+        <span class="tb-ping" id="tbPing" title="Пинг: задержка до компьютера пользователя в миллисекундах"></span>
         <span class="tb-info" id="tbInfo">Подключение…</span>
-        <m3e-icon-button id="tbRequest" title="Запросить дополнительные права"><m3e-icon name="add_moderator"></m3e-icon></m3e-icon-button>
+        <m3e-icon-button id="tbRequest" title="Запросить права: попросить то, что пользователь не разрешил сразу"><m3e-icon name="add_moderator"></m3e-icon></m3e-icon-button>
         <m3e-button id="tbChat" variant="tonal" title="Чат"><m3e-icon slot="icon" name="chat"></m3e-icon><span class="tb-label">Чат</span><span id="opChatBadge" class="count hidden">0</span></m3e-button>
         <m3e-button id="tbEnd" variant="filled" class="danger" title="Завершить сеанс"><m3e-icon slot="icon" name="call_end"></m3e-icon><span class="tb-label">Завершить</span></m3e-button>
       </div>
@@ -292,7 +293,8 @@
             <m3e-icon-button toggle data-tool="rect" title="Прямоугольник (R), Shift: квадрат"><m3e-icon name="rectangle"></m3e-icon></m3e-icon-button>
             <m3e-icon-button toggle data-tool="ellipse" title="Эллипс (O), Shift: круг"><m3e-icon name="circle"></m3e-icon></m3e-icon-button>
             <m3e-icon-button toggle data-tool="text" title="Текст (T): щёлкните, напишите, Enter"><m3e-icon name="text_fields"></m3e-icon></m3e-icon-button>
-            <m3e-icon-button toggle data-tool="eraser" title="Ластик (E): стирает фигуру или текст под мышью"><m3e-icon name="ink_eraser"></m3e-icon></m3e-icon-button>
+            <m3e-icon-button toggle data-tool="bucket" title="Заливка (F): щёлкните внутри замкнутой фигуры, и она закрасится цветом, как в Paint"><m3e-icon name="format_color_fill"></m3e-icon></m3e-icon-button>
+            <m3e-icon-button toggle data-tool="eraser" title="Ластик (E): стирает фигуру или текст под мышью, Ctrl+Z возвращает стёртое"><m3e-icon name="ink_eraser"></m3e-icon></m3e-icon-button>
           </div>
           <span class="db-sep"></span>
           <div class="db-group db-colors" id="dbColors"></div>
@@ -302,11 +304,12 @@
             <span class="db-dot" id="dbDot"></span>
             <m3e-slider id="dbSize" min="1" max="24" step="1"><m3e-slider-thumb value="5"></m3e-slider-thumb></m3e-slider>
           </div>
-          <m3e-icon-button id="dbFill" toggle title="Заливка для прямоугольника и эллипса"><m3e-icon name="format_color_fill"></m3e-icon><m3e-icon slot="selected" name="format_color_fill" filled></m3e-icon></m3e-icon-button>
+          <m3e-icon-button id="dbFill" toggle title="Закрашенные фигуры: прямоугольник и эллипс рисуются с полупрозрачной заливкой"><m3e-icon name="shape_line"></m3e-icon><m3e-icon slot="selected" name="shape_line" filled></m3e-icon></m3e-icon-button>
           <span class="db-sep"></span>
-          <m3e-icon-button id="dbUndo" title="Отменить (Ctrl+Z)"><m3e-icon name="undo"></m3e-icon></m3e-icon-button>
+          <m3e-icon-button id="dbUndo" title="Отменить (Ctrl+Z): убирает нарисованное и возвращает стёртое"><m3e-icon name="undo"></m3e-icon></m3e-icon-button>
+          <m3e-icon-button id="dbRedo" title="Вернуть (Ctrl+Y): снова делает то, что отменили"><m3e-icon name="redo"></m3e-icon></m3e-icon-button>
           <m3e-icon-button id="tbDrawClear" title="Стереть все рисунки"><m3e-icon name="delete_sweep"></m3e-icon></m3e-icon-button>
-          <m3e-icon-button id="tbDrawHost" toggle title="Пользователь тоже может рисовать">
+          <m3e-icon-button id="tbDrawHost" toggle title="Рисование для пользователя: он тоже может рисовать на своём экране">
             <m3e-icon name="group"></m3e-icon><m3e-icon slot="selected" name="group" filled></m3e-icon>
           </m3e-icon-button>
           <m3e-icon-button id="dbClose" variant="filled" title="Закончить рисовать (Esc)"><m3e-icon name="check"></m3e-icon></m3e-icon-button>
@@ -509,7 +512,7 @@
         <section data-sec="general">
           <h4>Окно</h4>
           <label class="check"><m3e-switch id="setCloseToTray"></m3e-switch>Крестик сворачивает в трей, а не закрывает программу</label>
-          <label class="check"><m3e-switch id="setUpdAuto"></m3e-switch><span>Проверять обновления при запуске<br><span class="muted small">Тихо смотрит на GitHub. Если вышла новая версия, на ⚙ появится точка, само ничего не скачивается.</span></span></label>
+          <label class="check"><m3e-switch id="setUpdAuto"></m3e-switch><span>Проверять обновления при запуске<br><span class="muted small">Если вышла новая версия, на ⚙ появится точка. Сама программа ничего не скачивает.</span></span></label>
           <h4>Безопасность</h4>
           <label class="check"><m3e-switch id="setAutoSas"></m3e-switch><span>Проверять код сверки при каждом подключении<br><span class="muted small">В начале сеанса сами откроются 4 эмодзи. Сравните их с собеседником: если не совпали, сеанс закончится.</span></span></label>
           <h4>Права администратора</h4>
@@ -518,6 +521,7 @@
             <div class="spacer"><div id="adminState">…</div><div class="muted small">Без них оператор не сможет управлять окнами, которые запущены от администратора.</div></div>
             <m3e-button id="btnRestartAdmin" variant="tonal">Перезапустить</m3e-button>
           </div>
+          <label class="check"><m3e-switch id="setAlwaysAdmin"></m3e-switch><span>Разрешить права администратора навсегда<br><span class="muted small">Windows спросит один раз, потом Z Admin будет сразу запускаться с правами администратора.</span></span></label>
         </section>
 
 
@@ -543,7 +547,6 @@
               <m3e-button-segment value="compact"><m3e-icon slot="icon" name="picture_in_picture_alt"></m3e-icon>Компактный</m3e-button-segment>
             </m3e-segmented-button>
           </div>
-          <p class="muted small">Компактный: маленькое окно, как в старых программах удалённой помощи. Для сеанса окно само становится большим.</p>
           <h4>Свои обои</h4>
           <div class="bg-row">
             <div class="bg-thumb" id="bgThumb"><m3e-icon name="wallpaper"></m3e-icon></div>
@@ -611,7 +614,7 @@
             </m3e-segmented-button>
           </div>
           </div>
-          <p class="muted small xp-only">В стиле Windows XP цвета свои, как в XP: светлая тема синяя, тёмная чёрная.</p>
+          <p class="muted small xp-only">В стиле XP светлая тема синяя, тёмная чёрная.</p>
         </section>
         <section data-sec="sound" class="hidden">
           <h4>Микрофон</h4>
@@ -659,7 +662,7 @@
             </m3e-select>
           </m3e-form-field>
           <h4>Доверенные операторы</h4>
-          <p class="muted small">Включите «Без разрешения», и этот оператор будет подключаться сразу, без окна с вопросом (с теми правами, что вы дали в прошлый раз). Ссылка и пароль ему всё равно нужны.</p>
+          <p class="muted small">С «Без разрешения» оператор подключается сразу, с правами из прошлого раза. Ссылка и пароль ему всё равно нужны.</p>
           <div id="trustedList" class="trusted"></div>
           <div id="recentOpsBox" class="hidden">
             <p class="muted small">Недавно подключались к этому компьютеру:</p>
@@ -669,13 +672,19 @@
 
         <!-- which buttons the remote-session toolbar shows (renderer/toolbarHide.js builds the list) -->
         <section data-sec="toolbar" class="hidden">
-          <p class="muted small">Уберите с панели удалённого управления кнопки, которыми не пользуетесь: группу целиком или по одной. Права и возможности сеанса от этого не меняются, «Завершить», чат и пинг остаются всегда.</p>
+          <p class="muted small">Уберите кнопки, которыми не пользуетесь, по одной или группой. «Завершить», чат и пинг остаются всегда.</p>
           <div id="tbHideList" class="tbh-list"></div>
           <div class="row"><m3e-button id="tbHideReset" variant="tonal"><m3e-icon slot="icon" name="visibility"></m3e-icon>Показать все</m3e-button></div>
         </section>
         <section data-sec="tunnels" class="hidden">
-          <p class="muted small">Через выбранный туннель Z Admin выдаёт ссылку, когда вы запускаете сессию хоста. Смена действует со следующего запуска.</p>
+          <p class="muted small">Новый туннель действует со следующего запуска.</p>
           <div id="tunnelList" class="tunnel-list"></div>
+          <div id="steamPopsBox" class="hidden"><!-- only while the Steam tunnel is chosen -->
+          <h4>Сервер Steam</h4>
+          <p class="muted small">Через какой сервер Valve идёт связь в туннеле Steam, если прямой путь не нашёлся. Пинг измерен с этого компьютера.</p>
+          <div id="steamPops" class="pop-list"></div>
+          <m3e-button id="btnSteamPopsRefresh" variant="text"><m3e-icon slot="icon" name="refresh"></m3e-icon>Измерить заново</m3e-button>
+          </div>
           <h4>Свой TURN-сервер</h4>
           <p class="muted small">Нужен, если видео не идёт напрямую (строгий NAT у обоих). Видео через него остаётся зашифрованным.</p>
           <label class="check"><m3e-switch id="turnOn"></m3e-switch>Использовать TURN</label>
@@ -713,7 +722,7 @@
         </section>
 
         <section data-sec="lab" class="hidden">
-          <p class="muted small">Эти функции работают не на каждом компьютере. Действуют со следующего подключения, когда вы оператор.</p>
+          <p class="muted small">Действуют со следующего подключения.</p>
           <div class="lab-card">
             <m3e-icon name="graphic_eq"></m3e-icon>
             <div class="spacer"><b>Звук компьютера в высоком качестве</b><div class="muted small">Opus в стерео до 256 кбит/с вместо обычного моно. Лучше для музыки и игр, нужен интернет побыстрее.</div></div>
@@ -731,12 +740,12 @@
           </div>
           <div class="lab-card">
             <m3e-icon name="enhanced_encryption"></m3e-icon>
-            <div class="spacer"><b>Шифровать служебный канал</b><div class="muted small">Шифрует и установку соединения (AES-256-GCM): никто, даже сервис туннеля, не увидит ваши IP-адреса и запрошенные права. Экран, звук и файлы зашифрованы всегда. Работает, если у обоих Z Admin 0.5.0 или новее; хватит, чтобы галочка была у одного из вас. На качество не влияет.</div></div>
+            <div class="spacer"><b>Шифровать служебный канал</b><div class="muted small">Сервис туннеля не увидит ваши IP-адреса и запрошенные права. Хватит галочки у одного из вас.</div></div>
             <m3e-switch id="labEnc"></m3e-switch>
           </div>
           <div class="lab-card">
             <m3e-icon name="lan"></m3e-icon>
-            <div class="spacer"><b>Картинка только через Steam</b><div class="muted small">Для проверки туннеля Steam: экран, звук и управление идут только через серверы Valve, даже если есть прямой путь. Задержка будет больше. Действует в сеансах через Steam, хватит галочки у одного из вас, и у хоста, и у оператора.</div></div>
+            <div class="spacer"><b>Картинка только через Steam</b><div class="muted small">Для проверки туннеля Steam: всё идёт через серверы Valve, даже если есть прямой путь. Задержка будет больше. Хватит галочки у одного из вас.</div></div>
             <m3e-switch id="labSteamOnly"></m3e-switch>
           </div>
         </section>

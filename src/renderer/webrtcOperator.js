@@ -15,7 +15,9 @@ export function videoCodecs() {
  * OPERATOR side WebRTC session. Signaling goes through the main process
  * (window.zadmin.op). Only what the host granted is requested.
  */
-export async function startOperatorSession({ granted, encoder, videoEl, sysAudioEl, voiceEl, selfInfo, onLog, onEnded, onControl, onConnected, onStatus, onNotice, onChatFile }) {
+// gen: number of this connection inside the session (a new one after the internet dropped); the host
+// starts its side anew when an offer brings another number. onLost: the path died after it worked.
+export async function startOperatorSession({ granted, encoder, videoEl, sysAudioEl, voiceEl, selfInfo, gen = 0, onLog, onEnded, onLost, onControl, onConnected, onStatus, onNotice, onChatFile }) {
   const z = window.zadmin.op;
   const pc = new RTCPeerConnection(rtcConfig());
   steamAssist(pc, 'operator', (s) => onLog && onLog(s));
@@ -28,6 +30,8 @@ export async function startOperatorSession({ granted, encoder, videoEl, sysAudio
   let awaitingAnswer = false;
   let ended = false;
   let disconnectTimer = null;
+  let worked = gen > 0; // a new connection after a drop is never "the networks don't let it through"
+  const lostOnce = (why) => { if (ended) return; onLog && onLog('WebRTC: связь пропала (' + why + ')'); onLost ? onLost(why) : end('Соединение потеряно'); };
   const unsubs = [];
   const pendingAudio = [];
   const earlyCandidates = []; // the host's candidates can overtake its answer
@@ -38,10 +42,12 @@ export async function startOperatorSession({ granted, encoder, videoEl, sysAudio
   pc.addEventListener('connectionstatechange', () => {
     onLog && onLog(`WebRTC: ${pc.connectionState}`);
     clearTimeout(disconnectTimer);
-    if (pc.connectionState === 'connected') onConnected && onConnected();
-    if (pc.connectionState === 'failed') end('Не удалось установить прямое соединение: сети обоих компьютеров его не пропускают. Ссылка (туннель) передаёт только рукопожатие, а картинке нужен прямой путь. Помогает прямое подключение через Radmin VPN или свой TURN-сервер (⚙ → Туннели)');
+    if (pc.connectionState === 'connected') { worked = true; onConnected && onConnected(); }
+    if (pc.connectionState === 'failed' && worked) lostOnce('failed');
+    else if (pc.connectionState === 'failed') end('Не удалось соединиться напрямую: сети обоих компьютеров это не пропускают. Поможет Radmin VPN или свой TURN-сервер (⚙ → Туннели)');
     if (pc.connectionState === 'closed') end();
-    if (pc.connectionState === 'disconnected') disconnectTimer = setTimeout(() => end('Соединение потеряно'), 8000);
+    // often comes back by itself within seconds; otherwise a new connection is made
+    if (pc.connectionState === 'disconnected') disconnectTimer = setTimeout(() => (worked ? lostOnce('disconnected') : end('Соединение потеряно')), 8000);
   });
 
   function routeAudio(track, stream) {
@@ -83,7 +89,8 @@ export async function startOperatorSession({ granted, encoder, videoEl, sysAudio
   control.onopen = () => {
     sendControl({ type: P.DC_ENCODER, ...encoder });
     // our version and build: the host warns its user when they differ from its own
-    if (selfInfo) sendControl({ type: P.DC_PEER_INFO, version: selfInfo.version, build: selfInfo.build });
+    // resume: this operator reconnects after a drop, so a closed channel doesn't mean it left
+    if (selfInfo) sendControl({ type: P.DC_PEER_INFO, version: selfInfo.version, build: selfInfo.build, resume: 1 });
   };
   control.onmessage = (m) => {
     let msg;
@@ -144,7 +151,7 @@ export async function startOperatorSession({ granted, encoder, videoEl, sysAudio
     }
     await pc.setLocalDescription(o);
     awaitingAnswer = true;
-    send({ sdp: { type: 'offer', sdp: pc.localDescription.sdp } });
+    send({ sdp: { type: 'offer', sdp: pc.localDescription.sdp }, gen });
   }
   function hqOpus(sdp, kbps) {
     const NL = sdp.includes('\r\n') ? '\r\n' : '\n';
@@ -170,7 +177,7 @@ export async function startOperatorSession({ granted, encoder, videoEl, sysAudio
     answerTries++;
     if (answerTries <= 2) {
       onLog && onLog(`ответа от хоста нет ${answerTries * 8} с, отправляем предложение ещё раз`);
-      send({ sdp: { type: 'offer', sdp: pc.localDescription.sdp } });
+      send({ sdp: { type: 'offer', sdp: pc.localDescription.sdp }, gen });
     } else {
       clearInterval(answerTimer);
       onLog && onLog('ответ от хоста так и не пришёл');
@@ -225,7 +232,8 @@ export async function startOperatorSession({ granted, encoder, videoEl, sysAudio
     return out;
   }
 
-  function end(reason) {
+  // quiet: replaced by a new connection, the session itself goes on
+  function end(reason, quiet = false) {
     if (ended) return;
     ended = true;
     clearTimeout(disconnectTimer);
@@ -235,11 +243,13 @@ export async function startOperatorSession({ granted, encoder, videoEl, sysAudio
     videoEl.srcObject = null;
     sysAudioEl.srcObject = null;
     voiceEl.srcObject = null;
-    onEnded(reason);
+    if (!quiet) onEnded(reason);
   }
 
   return {
     end,
+    dispose: () => end(null, true),
+    get connected() { return pc.connectionState === 'connected'; },
     sendControl,
     get files() { return files; },
     chatFiles,

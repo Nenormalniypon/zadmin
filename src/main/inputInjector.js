@@ -115,7 +115,7 @@ class InputInjector {
     const n = api.SendInput(inputs.length, inputs, api.size);
     if (n !== inputs.length && !this.blockedWarned) {
       this.blockedWarned = true;
-      this.onWarn('Windows заблокировал ввод (активно окно с правами администратора?). Запустите Z Admin от имени администратора, если нужно управлять такими окнами.');
+      this.onWarn('Windows не даёт управлять окном, запущенным с правами администратора. Чтобы управлять им, запустите Z Admin от имени администратора.');
     }
   }
 

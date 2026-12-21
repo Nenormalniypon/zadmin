@@ -115,12 +115,12 @@ module.exports = {
     if (!mine || !theirs || typeof theirs.version !== 'string' || !theirs.version) return null;
     const v = theirs.version.slice(0, 20);
     if (v !== mine.version) {
-      return `У ${who} другая версия Z Admin: ${v}, у вас ${mine.version}. Что-то может не работать, лучше обновиться обоим до последней.`;
+      return `У ${who} другая версия Z Admin: ${v}, у вас ${mine.version}. Лучше обновиться обоим.`;
     }
     const b = typeof theirs.build === 'string' ? theirs.build.slice(0, 64) : '';
     const real = (x) => x && x !== 'dev' && x !== 'unknown';
     if (real(b) && real(mine.build) && b !== mine.build) {
-      return `У ${who} та же версия ${v}, но другая сборка (SHA ${b.slice(0, 12)}…, у вас ${mine.build.slice(0, 12)}…). Возможно, это изменённая программа: скачивайте Z Admin только с GitHub или с сайта.`;
+      return `У ${who} та же версия ${v}, но другая сборка. Возможно, программа изменена: скачивайте Z Admin только с GitHub или с сайта.`;
     }
     return null;
   },

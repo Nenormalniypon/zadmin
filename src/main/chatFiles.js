@@ -32,6 +32,7 @@ function cleanName(name) {
 
 function createChatFiles({ userData, log = () => {} }) {
   const inDir = path.join(userData, 'chat-in');
+  const pasteDir = path.join(userData, 'chat-paste'); // things pasted with Ctrl+V that are not files on disk (a copied picture)
   const out = new Map();  // id -> { path, name, size }
   const inc = new Map();  // id -> { tmp, name, size, got, fd, done, saved }
 
@@ -44,6 +45,18 @@ function createChatFiles({ userData, log = () => {} }) {
     const meta = { id, name: cleanName(path.basename(p)), size: st.size };
     out.set(id, { ...meta, path: p });
     return meta;
+  }
+
+  /** Ctrl+V in the chat: bytes from the clipboard (a screenshot etc.) become a file for this session. */
+  async function addData(name, data) {
+    const buf = Buffer.isBuffer(data) ? data : data instanceof Uint8Array ? Buffer.from(data) : null;
+    if (!buf || !buf.length) throw new Error('В буфере обмена пусто');
+    if (buf.length > MAX_SIZE) throw new Error(`Больше ${MAX_SIZE / 1048576} МБ`);
+    const dir = path.join(pasteDir, newId());
+    await fsp.mkdir(dir, { recursive: true });
+    const p = path.join(dir, cleanName(name) || 'файл');
+    await fsp.writeFile(p, buf);
+    return addPath(p);
   }
 
   async function pick(win) {
@@ -159,9 +172,10 @@ function createChatFiles({ userData, log = () => {} }) {
     for (const f of inc.values()) if (f.fd) await f.fd.close().catch(() => {});
     inc.clear();
     await fsp.rm(inDir, { recursive: true, force: true }).catch(() => {});
+    await fsp.rm(pasteDir, { recursive: true, force: true }).catch(() => {});
   }
 
-  return { addPath, pick, read, inBegin, inChunk, inEnd, inAbort, save, reveal, clear, MAX_SIZE };
+  return { addPath, addData, pick, read, inBegin, inChunk, inEnd, inAbort, save, reveal, clear, MAX_SIZE };
 }
 
 module.exports = { createChatFiles, MAX_SIZE };

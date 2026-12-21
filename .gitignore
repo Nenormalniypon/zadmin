@@ -13,3 +13,7 @@ vendor/
 
 # Rust launcher build output
 launcher/target/
+
+# helper for the computer sound (built by scripts/build-audiocap.js)
+audiocap/target/
+vendor/audio/

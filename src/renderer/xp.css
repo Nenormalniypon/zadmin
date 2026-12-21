@@ -272,6 +272,9 @@ html.style-xp .toast-ico { background: none !important; }
 html.style-xp .toast-ico m3e-icon { font-size: 26px; }
 html.style-xp .toast-x { color: #000; }
 html.style-xp .m3-tip { background: #ffffe1 !important; color: #000 !important; border: 1px solid #000 !important; border-radius: 0 !important; box-shadow: 2px 2px 4px rgba(0, 0, 0, .3) !important; font-size: 11px !important; }
+/* the heading of a detailed tooltip took the dark theme's light text colour: white on the XP yellow */
+html.style-xp .m3-tip.rich b, html.style-xp .m3-tip kbd { color: #000 !important; }
+html.style-xp .m3-tip.rich b { font-size: 11px !important; font-weight: 700; }
 
 /* ---------------------------------------------------------------- host popups ----------- */
 html.style-xp body.popup .popup-root { background: var(--xp-face); color: var(--xp-text); border: 1px solid var(--xp-frame); box-sizing: border-box; }

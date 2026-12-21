@@ -21,7 +21,7 @@ const fileIcon = (name) => (RISKY_EXT.test(name) ? 'warning' : (FILE_ICONS.find(
  * so a message can't inject markup. Files (optional): onAttach() opens a picker, onDropFiles(File[])
  * gets dropped files, onSaveFile(id) / onRevealFile(id) act on a received file.
  */
-export function createChat({ id, title, onSend, onUnread, onAttach, onDropFiles, onWantFile, onSaveFile, onRevealFile }) {
+export function createChat({ id, title, onSend, onUnread, onAttach, onDropFiles, onPasteFiles, onWantFile, onSaveFile, onRevealFile }) {
   let unread = 0;
   let opened = false;
   const files = new Map(); // id -> { node, meta, parts }
@@ -37,6 +37,7 @@ export function createChat({ id, title, onSend, onUnread, onAttach, onDropFiles,
   const send = el('m3e-icon-button', { variant: 'filled', title: 'Отправить' }, [icon('send')]);
   const attach = el('m3e-icon-button', { class: 'chat-attach hidden', title: 'Отправить файл: до 100 МБ, можно перетащить в чат' }, [icon('attach_file')]);
   const close = el('m3e-icon-button', { title: 'Закрыть' }, [icon('close')]);
+  const pendRow = el('div', { class: 'chat-pending hidden' });
   const dropHint = el('div', { class: 'chat-drop' }, [icon('upload_file'), el('div', { text: 'Отпустите, чтобы отправить файл' })]);
   const panel = el('div', { id, class: 'chat hidden', role: 'dialog', 'aria-label': 'Чат' }, [
     el('div', { class: 'chat-head' }, [
@@ -46,6 +47,7 @@ export function createChat({ id, title, onSend, onUnread, onAttach, onDropFiles,
       close,
     ]),
     list,
+    pendRow,
     el('div', { class: 'chat-input' }, [attach, input, send]),
     dropHint,
   ]);
@@ -75,6 +77,45 @@ export function createChat({ id, title, onSend, onUnread, onAttach, onDropFiles,
     panel.classList.remove('dropping');
     const list = [...e.dataTransfer.files].slice(0, 10);
     if (list.length && onDropFiles) onDropFiles(list);
+  });
+
+  // ---- Ctrl+V: a copied picture or files wait above the input until Enter / «Отправить» ----
+  let pending = []; // { file, url }
+  function renderPending() {
+    pendRow.replaceChildren(...pending.map((p, i) => {
+      const x = el('button', { type: 'button', class: 'cp-x', title: 'Убрать' }, [icon('close')]);
+      x.addEventListener('click', () => { if (p.url) URL.revokeObjectURL(p.url); pending.splice(i, 1); renderPending(); input.focus(); });
+      const pic = p.url ? el('img', { class: 'cp-thumb', src: p.url, alt: '' }) : el('span', { class: 'cp-ico' }, [icon(fileIcon(p.file.name))]);
+      return el('div', { class: 'cp-item', title: p.file.name }, [pic, el('div', { class: 'cp-text' }, [el('div', { class: 'cp-name', text: p.file.name }), el('small', { text: fmtSize(p.file.size) })]), x]);
+    }));
+    pendRow.classList.toggle('hidden', !pending.length);
+    input.placeholder = pending.length ? 'Подпись (необязательно), Enter: отправить' : 'Сообщение';
+  }
+  function clearPending() {
+    for (const p of pending) if (p.url) URL.revokeObjectURL(p.url);
+    pending = [];
+    renderPending();
+  }
+  const stamp = () => {
+    const d = new Date();
+    const p = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}-${p(d.getMinutes())}-${p(d.getSeconds())}`;
+  };
+  input.addEventListener('paste', (e) => {
+    const got = [...(e.clipboardData?.files || [])];
+    if (!got.length || !onPasteFiles) return; // plain text: the normal paste
+    e.preventDefault();
+    if (!filesOn) { system('Файлы в чате сейчас недоступны'); return; }
+    for (let file of got) {
+      if (pending.length >= 10) break;
+      // a copied screenshot comes as "image.png": give it a readable name
+      if (/^image\.(png|jpe?g|gif|bmp|webp)$/i.test(file.name) || !file.name) {
+        const ext = (file.type.split('/')[1] || 'png').replace('jpeg', 'jpg');
+        file = new File([file], `Изображение ${stamp()}.${ext}`, { type: file.type });
+      }
+      pending.push({ file, url: /^image\//.test(file.type) && file.size < 30 * 1048576 ? URL.createObjectURL(file) : null });
+    }
+    renderPending();
   });
 
   function setUnread(n) {
@@ -188,6 +229,11 @@ export function createChat({ id, title, onSend, onUnread, onAttach, onDropFiles,
 
   function submit() {
     const text = input.value.trim().slice(0, MAX);
+    if (pending.length) {
+      const list = pending.map((p) => p.file);
+      clearPending();
+      onPasteFiles(list);
+    }
     if (!text) return;
     if (onSend(text) === false) return;
     bubble(text, true);
@@ -247,6 +293,7 @@ export function createChat({ id, title, onSend, onUnread, onAttach, onDropFiles,
     reset() {
       list.replaceChildren(empty);
       files.clear();
+      clearPending();
       input.value = '';
       setUnread(0);
       api.close();
