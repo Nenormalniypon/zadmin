@@ -8,6 +8,7 @@ const path = require('path');
 const dir = process.argv[process.argv.length - 1];
 app.setPath('userData', path.join(dir, 'ud'));
 const { retarget, targetOf, inCache } = require('../src/main/startMenu');
+const { freeId, BASE } = require('../src/main/taskbar');
 
 const results = [];
 const check = (name, ok) => results.push({ name, ok: !!ok });
@@ -27,6 +28,18 @@ app.whenReady().then(() => {
     check('ID для уведомлений сохранились', s.appUserModelId === ids.appUserModelId && s.toastActivatorClsid === ids.toastActivatorClsid);
     check('верный ярлык не переписывается', retarget(link, exe) === false);
     check('папка распаковки отличается от обычной', inCache(gone) && inCache('C:\\Users\\LONGNA~1\\Temp\\zacache-test\\1\\a.exe') && !inCache(exe) && !inCache('D:\\Z Admin\\ZAdmin.exe'));
+
+    // the window's own ID on the taskbar: never the one of a pinned button
+    const pins = path.join(dir, 'pins');
+    check('нет закреплённых: обычный ID окна', freeId(pins) === BASE);
+    fs.mkdirSync(pins);
+    const pin = (name, appUserModelId) => shell.writeShortcutLink(path.join(pins, name), 'create', { target: exe, appUserModelId });
+    pin('Другая.lnk', 'some.other.app');
+    check('чужой ярлык не мешает', freeId(pins) === BASE);
+    pin('Z Admin.lnk', BASE);
+    check('окно закреплено: берётся следующий ID', freeId(pins) === `${BASE}.2`);
+    pin('Z Admin (2).lnk', `${BASE}.2`);
+    check('закреплено дважды: ещё следующий', freeId(pins) === `${BASE}.3`);
   } catch (err) { check('ошибка: ' + err.message, false); }
   fs.writeFileSync(path.join(dir, 'result.json'), JSON.stringify(results));
   app.exit(0);

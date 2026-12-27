@@ -23,8 +23,6 @@
 .prev-xp i::after { content: ''; position: absolute; right: 3px; top: 2px; width: 10px; height: 10px; border-radius: 2px; border: 1px solid #fff; box-sizing: border-box; background: linear-gradient(#e37d63, #c83a16); }
 .prev-xp b { position: absolute; left: 8px; height: 13px; border: 1px solid #003c74; border-radius: 3px; background: linear-gradient(#fff, #ecebe6 85%, #d6d0c5); }
 .prev-xp b:nth-of-type(1) { top: 24px; width: 46px; } .prev-xp b:nth-of-type(2) { top: 24px; left: 60px; width: 30px; }
-.xp-only { display: none; }
-html.style-xp .xp-only { display: block; }
 html.style-xp .m3-only { display: none !important; }
 
 /* ---------------------------------------------------------------- palette ---------- */
@@ -187,7 +185,7 @@ html.style-xp m3e-icon-button[variant="filled"], html.style-xp m3e-icon-button[v
 /* ---------------------------------------------------------------- fields ---------------- */
 html.style-xp m3e-form-field { --m3e-form-field-container-color: var(--xp-window); --m3e-form-field-container-shape: 0; --m3e-outlined-form-field-container-shape: 0;
   --m3e-form-field-outline-color: var(--xp-input); --m3e-select-container-shape: 0; }
-html.style-xp :is(input[type="text"], input[type="password"], input[type="number"], textarea, .chat-field):not(m3e-form-field *) {
+html.style-xp :is(input[type="text"], input[type="password"], input[type="number"], textarea, .chat-field):not(m3e-form-field *, #setSearch) {
   border: 1px solid var(--xp-input) !important; border-radius: 0 !important; background: var(--xp-window) !important; color: var(--xp-text) !important; box-shadow: none !important; }
 html.style-xp .chat-field:focus { border-color: var(--xp-sel) !important; }
 html.style-xp m3e-checkbox { --m3e-checkbox-container-shape: 0; --m3e-checkbox-unselected-outline-color: #1c5180; --m3e-checkbox-selected-container-color: var(--xp-window);
@@ -199,11 +197,6 @@ html.style-xp m3e-switch { --m3e-switch-track-shape: 3px; --m3e-switch-handle-sh
 html.style-xp m3e-slider { --m3e-slider-active-track-color: #2f71cd; --m3e-slider-inactive-track-color: #d6d3c6; --m3e-slider-thumb-color: #3a8a28;
   --m3e-slider-thumb-shape: 2px; --m3e-slider-label-container-color: #ffffe1; --m3e-slider-label-color: #000; }
 html.style-xp.xp-dark m3e-slider { --m3e-slider-inactive-track-color: #4a4a4a; }
-html.style-xp m3e-segmented-button { --m3e-segmented-button-outline-color: #919b9c; --m3e-segmented-button-selected-container-color: var(--xp-window);
-  --m3e-segmented-button-selected-label-text-color: var(--xp-text); --m3e-segmented-button-unselected-label-text-color: var(--xp-text);
-  --m3e-segmented-button-selected-icon-color: var(--xp-text); --m3e-segmented-button-start-shape: 3px; --m3e-segmented-button-end-shape: 3px;
-  background: var(--xp-btn); border-radius: 3px; }
-html.style-xp m3e-segmented-button m3e-button-segment[checked] { box-shadow: inset 0 3px 0 var(--xp-hot); }
 html.style-xp m3e-linear-progress-indicator { --m3e-progress-indicator-color: #2fbd2f; --m3e-progress-indicator-track-color: var(--xp-window); --m3e-linear-progress-indicator-shape: 2px;
   border: 1px solid #686868; border-radius: 3px; padding: 1px; }
 
@@ -236,6 +229,15 @@ html.style-xp .lab-card > m3e-icon, html.style-xp .storage-row > m3e-icon { font
 html.style-xp .toolbar { background: var(--xp-tool); border-bottom: 1px solid #a5a294; color: var(--xp-text); padding: 3px 8px; }
 html.style-xp.xp-dark .toolbar { border-bottom-color: #000; }
 html.style-xp .toolbar m3e-icon-button m3e-icon { font-size: 22px; }
+/* "next monitor ▾": a flat toolbar button with a drop-down arrow, both framed on hover */
+html.style-xp #tbMonitor { border: 1px solid transparent; border-radius: 3px; --m3e-split-button-extra-small-between-spacing: 0px; }
+html.style-xp #tbMonitor > * { min-width: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+html.style-xp #tbMonitor:hover { border-color: #c2bfaf; background: linear-gradient(#ffffff, #ecebe3); }
+html.style-xp.xp-dark #tbMonitor:hover { border-color: #111; background: linear-gradient(#555, #3a3a3a); }
+html.style-xp #tbMonitor:hover > m3e-icon-button { border-left: 1px solid #c2bfaf; }
+html.style-xp.xp-dark #tbMonitor:hover > m3e-icon-button { border-left-color: #111; }
+html.style-xp #tbMonitor > :active:not([disabled]) { background: #e3e1d6; box-shadow: inset 1px 1px 2px rgba(0, 0, 0, .25); }
+html.style-xp.xp-dark #tbMonitor > :active:not([disabled]) { background: #1d1d1d; }
 html.style-xp .tb-group + .tb-group { border-left: 1px solid #c9c5b2; box-shadow: -1px 0 0 #fff; }
 html.style-xp.xp-dark .tb-group + .tb-group { border-left-color: #1a1a1a; box-shadow: -1px 0 0 #4a4a4a; }
 html.style-xp .tb-fold { border-radius: 3px; }
@@ -332,3 +334,15 @@ html.style-xp.xp-dark :is(m3e-button.danger, m3e-button.danger-text, #tbEnd) { -
 .style-test { display: inline-block; margin-left: 4px; padding: 0 5px; border-radius: 4px; font-size: 10px; font-weight: 800; letter-spacing: .06em;
   vertical-align: middle; line-height: 15px; background: #ffb4a9; color: #690005; }
 html.style-xp .style-test { background: #ffffe1; color: #000; border: 1px solid #000; border-radius: 2px; }
+/* ⚙ search in the XP style: a plain edit box, results under plain headings */
+html.style-xp .plates { display: flex; flex-direction: column; gap: 8px; }
+html.style-xp .set-search { height: 24px; border-radius: 0; padding: 0 2px 0 5px; border: 1px solid #7f9db9; background: #fff; color: #000; box-shadow: none; }
+html.style-xp.xp-dark .set-search { background: #1e1e1e; border-color: #6b6b6b; color: #eee; }
+html.style-xp .set-search > m3e-icon { font-size: 16px; }
+html.style-xp .set-search input, html.style-xp .set-search input:is(:hover, :focus) { font-size: 12px; color: inherit; border: 0 !important; outline: 0; background: none !important; box-shadow: none !important; padding: 0; }
+html.style-xp .set-nav.searching button.active:not(.ss-dim) { color: #fff; }
+html.style-xp .set-nav button.ss-dim { opacity: .55; }
+html.style-xp .set-search button { width: 18px; height: 18px; border-radius: 0; }
+html.style-xp .set-search button m3e-icon { font-size: 14px; }
+html.style-xp .ss-sec { font-size: 13px; border-radius: 0; color: var(--xp-text); }
+html.style-xp .set-body section > p { margin: 2px 0; }

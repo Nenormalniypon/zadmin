@@ -1,5 +1,5 @@
 import P from '../shared/protocol.js';
-import { $, el, icon, toast, ask, fmtBytes, isOpen, showSas, sliderValue, segValue, onSegChange } from './ui.js';
+import { $, el, icon, toast, ask, fmtBytes, isOpen, showSas, sliderValue, setSlider, onSlider, segValue, setSeg, onSegChange } from './ui.js';
 import { startOperatorSession, videoCodecs } from './webrtcOperator.js';
 import { attachInput } from './inputCapture.js';
 import { createFileManager, uploadDroppedFiles, uploadToHost, downloadFromHost } from './fileManagerUi.js';
@@ -7,8 +7,7 @@ import { createClipSync } from './clipSync.js';
 import { createChat } from './chat.js';
 import { createDrawLayer } from './draw.js';
 import { sounds } from './sounds.js';
-
-const setSeg = (seg, v) => seg.querySelectorAll('m3e-button-segment').forEach((s) => { s.checked = s.value === String(v); });
+import { voiceOutput } from './voice.js';
 
 export function initOperator({ showScreen }) {
   const z = window.zadmin.op;
@@ -134,13 +133,14 @@ export function initOperator({ showScreen }) {
   };
 
   // codec list for button 2
-  $('encCodec').replaceChildren(el('m3e-option', { value: 'auto', selected: true, text: 'Авто (браузер выберет лучший)' }),
+  $('encCodec').replaceChildren(el('m3e-option', { value: 'auto', selected: true, text: 'Авто' }),
     ...videoCodecs().map((c) => el('m3e-option', { value: c.mime, text: c.label })));
 
   // everything the operator tunes (screen, video quality, volumes) is saved as it changes
   // and comes back on the next session
   let savedEncoder = null;
-  let volumes = { system: 1, voice: 1 };
+  let volumes = { system: 1, voice: 1, mic: 1 };
+  const voiceOut = voiceOutput($('remoteVoice'));
   window.zadmin.app.screenPrefsGet().then((p) => {
     if (!p) return;
     const { encoder: enc, volumes: vol, ...rest } = p;
@@ -221,7 +221,7 @@ export function initOperator({ showScreen }) {
     const r = await z.connect({ link, password, viewOnly: $('opViewOnly').checked });
     if (!r.ok) { busy(false); return status(r.error, true); }
     hostId = r.hostId;
-    status(`Хост ID ${r.hostId} проверен. Ждём, пока пользователь разрешит подключение…`);
+    status(`ID ${r.hostId} проверен. Ждём, пока пользователь разрешит подключение…`);
   });
   $('btnOpCancel').addEventListener('click', () => { z.cancel(); busy(false); status('Отменено'); });
 
@@ -246,7 +246,7 @@ export function initOperator({ showScreen }) {
   const LOST_MAX_MS = 10 * 60 * 1000;
   function lostText(extra) {
     $('stageOverlay').classList.remove('hidden');
-    $('stageOverlayText').textContent = 'Нет связи с пользователем. Ждём, пока вернётся интернет, и переподключаемся сами' + (extra ? `. ${extra}` : '');
+    $('stageOverlayText').textContent = 'Нет связи, переподключаемся…' + (extra ? ` ${extra}` : '');
   }
   function onRtcLost() {
     if (!inSession) return;
@@ -281,14 +281,13 @@ export function initOperator({ showScreen }) {
     if (!inSession) { if (session) session.dispose(); session = null; return; }
     if (!session) return scheduleRebuild(3000);
     $('tbMic').disabled = !session.hasMic;
-    if ($('tbMic').selected) session.setMicMuted(true);
   }
   z.onLink((st) => {
     if (!inSession || !st) return;
     if (st.up) {
       sigUp = true;
       if (st.granted && typeof st.granted === 'object') granted = st.granted;
-      console.log('[operator] связь с хостом восстановлена');
+      console.log('[operator] связь с пользователем восстановлена');
       if (session && session.connected) { lostAt = 0; toast('Связь восстановлена', { icon: 'wifi', kind: 'ok' }); return; }
       lostText('Связь есть, соединяемся…');
       scheduleRebuild(0);
@@ -320,10 +319,11 @@ export function initOperator({ showScreen }) {
     $('tb5').selected = false;
     $('tbGame').selected = !!prefs.pointerLock;
     // volumes from the last session
-    $('volSystem').querySelector('m3e-slider-thumb').value = Math.round(volumes.system * 100);
-    $('volVoice').querySelector('m3e-slider-thumb').value = Math.round(volumes.voice * 100);
+    setSlider('volSystem', Math.round(volumes.system * 100));
+    setSlider('volVoice', Math.round(volumes.voice * 100));
+    setSlider('volMic', Math.round(volumes.mic * 100));
     $('remoteSystemAudio').volume = volumes.system;
-    $('remoteVoice').volume = volumes.voice;
+    voiceOut.volume = volumes.voice;
     $('tbMouse').selected = true;
     $('tbDraw').selected = false;
     $('tbDrawHost').selected = false;
@@ -340,7 +340,8 @@ export function initOperator({ showScreen }) {
     $('tbMic').classList.add('hidden');
     $('tbPeerMic').classList.toggle('hidden', !granted.voice_chat);
     $('tbPeerMic').selected = false;
-    $('remoteVoice').muted = false;
+    voiceOut.muted = false;
+    $('tbMic').selected = false;
     applyPrefs();
 
     let selfInfo = null;
@@ -357,8 +358,7 @@ export function initOperator({ showScreen }) {
     }
     $('tbMic').classList.toggle('hidden', !granted.voice_chat);
     $('tbMic').disabled = !session.hasMic;
-    $('tbMic').selected = false;
-    if (granted.voice_chat && !session.hasMic) toast('Микрофон не найден, вы будете только слышать пользователя');
+    if (granted.voice_chat && !session.micLive) toast('Микрофон не найден');
     attachInputIfAllowed();
     draw = createDrawLayer({
       stageEl: stage, videoEl: video, send: (m) => session && session.sendControl(m),
@@ -379,7 +379,11 @@ export function initOperator({ showScreen }) {
       gen,
       videoEl: video,
       sysAudioEl: $('remoteSystemAudio'),
-      voiceEl: $('remoteVoice'),
+      voiceEl: voiceOut,
+      voice: { micOff: $('tbMic').selected === true, mic: volumes.mic },
+      onMicState: (state) => (state === 'back'
+        ? toast('Микрофон снова работает', { icon: 'mic', kind: 'ok' })
+        : toast('Микрофон отключился, ждём его', { icon: 'mic_off', kind: 'warn', duration: 8000 })),
       onLog: (l) => console.log('[operator]', l),
       onConnected: () => {
         $('stageOverlay').classList.add('hidden');
@@ -472,7 +476,7 @@ export function initOperator({ showScreen }) {
     const bytes = list.reduce((a, f) => a + (Number(f.size) || 0), 0);
     offeringFiles = true;
     try {
-      const yes = await ask({ title: 'Пользователь скопировал файлы', text: `${list.length === 1 ? list[0].name : list.length + ' объектов'}${bytes ? ', ' + fmtBytes(bytes) : ''}. Забрать их в ваш буфер обмена? Потом вставьте у себя, где нужно.`, ok: 'Забрать' });
+      const yes = await ask({ title: 'Пользователь скопировал файлы', text: `${list.length === 1 ? list[0].name : P.plural(list.length, 'объект', 'объекта', 'объектов')}${bytes ? ', ' + fmtBytes(bytes) : ''}. Забрать их в ваш буфер обмена? Потом вставьте у себя, где нужно.`, ok: 'Забрать' });
       if (!yes || !session) return;
       if (bytes > MAX_CLIP_BYTES) return toast('Больше 500 МБ: скачайте через менеджер файлов');
       const dir = await z.clipDir();
@@ -500,7 +504,8 @@ export function initOperator({ showScreen }) {
     $('tb3').disabled = !g.file_manager;
     $('tb4').disabled = !g.system_audio;
     $('tb5').disabled = !g.view_screen;
-    $('tb5menu').disabled = !g.view_screen;
+    $('tbMonList').disabled = !g.view_screen;
+    renderNextMonitor();
     $('tbGame').disabled = !g.control_input;
     $('tbMouse').disabled = !g.control_input;
     $('tbDraw').disabled = !g.draw;
@@ -543,7 +548,7 @@ export function initOperator({ showScreen }) {
           $('tbPeerMic').classList.remove('hidden');
           $('tbMic').classList.remove('hidden');
           $('tbMic').disabled = !r.hasMic;
-          if (!r.hasMic) toast('Микрофон не найден, вы будете только слышать пользователя');
+          if (!r.micLive) toast('Микрофон не найден');
         }
       } catch (err) {
         toast('Не получилось включить звук: ' + err.message);
@@ -584,6 +589,7 @@ export function initOperator({ showScreen }) {
     granted = null;
     hostInfo = null;
     screens = [];
+    currentScreen = null; // the next user has other monitors
     fm.reset();
     ['settingsDialog', 'encoderDialog'].forEach((d) => $(d).hide());
     z.disconnect(typeof reason === 'string' ? reason : '');
@@ -921,17 +927,40 @@ export function initOperator({ showScreen }) {
       const off = $('tb5').selected;
       session && session.sendControl({ type: P.DC_VIDEO_PAUSE, value: off });
       $('stageOverlay').classList.toggle('hidden', !off);
-      $('stageOverlayText').textContent = off ? 'Изображение удалённого экрана отключено (кнопка 5)' : '';
+      $('stageOverlayText').textContent = off ? 'Изображение удалённого экрана отключено' : '';
       video.style.visibility = off ? 'hidden' : '';
     }, 0);
   });
 
+  // the split button: the big part goes to the next monitor, the arrow opens the list
+  const monitors = () => screens.filter((s) => s.id !== 'all');
+  const nextMonitor = () => { const m = monitors(); return m[(m.findIndex((s) => s.id === currentScreen) + 1) % m.length]; }; // from «все» or a window: the first
+  function renderNextMonitor() {
+    const m = monitors();
+    const at = m.findIndex((s) => s.id === currentScreen);
+    const next = m.length ? nextMonitor() : null;
+    const can = !!(granted && granted.view_screen) && !!next && next.id !== currentScreen;
+    // one monitor: nothing to switch, the list is only needed for «Только окно»
+    $('tbMonitor').classList.toggle('hidden', m.length < 2 && !lab.game);
+    $('tbMonNum').textContent = at >= 0 ? String(at + 1) : currentScreen === 'all' ? 'Все' : '–';
+    $('tbNextMon').disabled = !can;
+    $('tbNextMon').title = can ? `Показать монитор ${m.indexOf(next) + 1}` : '';
+  }
+  $('tbNextMon').addEventListener('click', () => {
+    const next = nextMonitor();
+    if (session && next && next.id !== currentScreen) session.sendControl({ type: P.DC_SELECT_SCREEN, id: next.id });
+  });
+  /** Menu items as separate rounded blocks (M3 Expressive); a line between them in the XP style. */
+  const menuBlocks = (...groups) => groups.filter((g) => g.length).map((g) => el('m3e-menu-item-group', {}, g));
   function renderMonitorMenu() {
+    renderNextMonitor();
     const menu = $('monitorMenu');
     let n = 0;
-    const items = screens.map((s) => {
+    const rest = []; // all at once / one window: a block of their own under the monitors
+    const items = [];
+    for (const s of screens) {
       const label = s.id === 'all' ? `Все мониторы сразу, ${s.width}×${s.height}` : `Монитор ${++n}${s.primary ? ' (основной)' : ''}, ${s.width}×${s.height}`;
-      const item = el('m3e-menu-item', {}, [
+      const item = el('m3e-menu-item', { class: s.id === currentScreen ? 'sel' : '' }, [
         icon(s.id === currentScreen ? 'radio_button_checked' : s.id === 'all' ? 'select_window' : 'radio_button_unchecked', { slot: 'icon' }),
         label,
       ]);
@@ -939,19 +968,20 @@ export function initOperator({ showScreen }) {
         if (s.id === currentScreen || !session) return;
         session.sendControl({ type: P.DC_SELECT_SCREEN, id: s.id });
       });
-      return item;
-    });
+      (s.id === 'all' ? rest : items).push(item);
+    }
     if (lab.game && granted && granted.view_screen) {
-      const w = el('m3e-menu-item', {}, [icon(String(currentScreen || '').startsWith('window:') ? 'radio_button_checked' : 'sports_esports', { slot: 'icon' }), 'Только окно… (эксперимент)']);
+      const w = el('m3e-menu-item', { class: String(currentScreen || '').startsWith('window:') ? 'sel' : '' }, [icon(String(currentScreen || '').startsWith('window:') ? 'radio_button_checked' : 'sports_esports', { slot: 'icon' }), 'Только окно… (эксперимент)']);
       w.addEventListener('click', () => {
         if (!session) return;
         $('winList').replaceChildren(el('m3e-loading-indicator'));
         $('winDialog').show();
         session.sendControl({ type: P.DC_WINDOWS_LIST });
       });
-      items.push(w);
+      rest.push(w);
     }
-    menu.replaceChildren(...(items.length ? items : [el('m3e-menu-item', { disabled: true, text: 'Нет данных о мониторах' })]));
+    if (!items.length && !rest.length) items.push(el('m3e-menu-item', { disabled: true, text: 'Нет данных о мониторах' }));
+    menu.replaceChildren(...menuBlocks(items, rest));
   }
 
   // ---------------- Win combos from a menu (in a window the operator's own Windows keeps the Win key) ----------------
@@ -961,7 +991,7 @@ export function initOperator({ showScreen }) {
     ['Win + Shift + S (снимок)', ['MetaLeft', 'ShiftLeft', 'KeyS']], ['Alt + Tab', ['AltLeft', 'Tab']],
     ['Ctrl + Shift + Esc (диспетчер задач)', ['ControlLeft', 'ShiftLeft', 'Escape']], ['Alt + F4', ['AltLeft', 'F4']],
   ];
-  $('keysMenu').replaceChildren(...COMBOS.map(([label, keys]) => {
+  const comboItems = COMBOS.map(([label, keys]) => {
     const item = el('m3e-menu-item', {}, [icon('keyboard', { slot: 'icon' }), label]);
     item.addEventListener('click', () => {
       if (!session || !granted || !granted.control_input) return toast('Нужно право на управление');
@@ -970,7 +1000,9 @@ export function initOperator({ showScreen }) {
       setTimeout(() => video.focus(), 0);
     });
     return item;
-  }));
+  });
+  const winKeys = COMBOS.filter(([, keys]) => keys[0] === 'MetaLeft').length; // they come first
+  $('keysMenu').replaceChildren(...menuBlocks(comboItems.slice(0, winKeys), comboItems.slice(winKeys)));
 
   // ---------------- "Только окно" (experimental) ----------------
   function renderWindows(list) {
@@ -1000,7 +1032,7 @@ export function initOperator({ showScreen }) {
     const cards = [
       card('computer', 'Компьютер', [str(i.computer), `Пользователь: ${str(i.user, 60)}`, str(i.board)]),
       card('window', 'Система', [str(i.os), `Работает: ${uptime(Number(i.uptimeSec) || 0)}`]),
-      card('memory', 'Процессор', [str(i.cpu && i.cpu.model), i.cpu ? `${i.cpu.threads} потоков${i.cpu.load != null ? `, загрузка ${i.cpu.load} %` : ''}` : ''], i.cpu ? i.cpu.load : null),
+      card('memory', 'Процессор', [str(i.cpu && i.cpu.model), i.cpu ? `${P.plural(i.cpu.threads, 'поток', 'потока', 'потоков')}${i.cpu.load != null ? `, загрузка ${i.cpu.load} %` : ''}` : ''], i.cpu ? i.cpu.load : null),
       card('memory_alt', 'Память', [i.ram ? `${gb(ramUsed)} из ${gb(i.ram.total)} занято` : '', i.ram && i.ram.speed ? `${i.ram.sticks} шт., ${i.ram.speed} МГц` : ''], i.ram ? (ramUsed / i.ram.total) * 100 : null),
       ...(Array.isArray(i.gpus) ? i.gpus.slice(0, 4).map((g) => card('developer_board', 'Видеокарта', [str(g.name), g.driver ? `Драйвер ${str(g.driver, 40)}` : ''])) : []),
       ...(Array.isArray(i.disks) ? i.disks.slice(0, 8).map((d) => card('hard_drive', `Диск ${str(d.id, 4)} ${str(d.label, 30)}`, [`Свободно ${gb(d.free)} из ${gb(d.size)}`], d.size ? ((d.size - d.free) / d.size) * 100 : null)) : []),
@@ -1035,7 +1067,7 @@ export function initOperator({ showScreen }) {
     $('procBody').replaceChildren(...rows.map((g) => {
       const kill = el('m3e-icon-button', { title: canKill ? 'Завершить (пользователь подтвердит)' : 'Нужно право на управление', disabled: !canKill }, [icon('close')]);
       kill.addEventListener('click', async () => {
-        const yes = await ask({ title: `Завершить ${g.name}?`, text: g.pids.length > 1 ? `Это ${g.pids.length} процессов. Пользователь увидит запрос и решит сам.` : 'Пользователь увидит запрос и решит сам.', ok: 'Попросить завершить', danger: true });
+        const yes = await ask({ title: `Завершить ${g.name}?`, text: g.pids.length > 1 ? `Это ${P.plural(g.pids.length, 'процесс', 'процесса', 'процессов')}. Пользователь увидит запрос и решит сам.` : 'Пользователь увидит запрос и решит сам.', ok: 'Попросить завершить', danger: true });
         if (yes && session) for (const pid of g.pids.slice(0, 50)) session.sendControl({ type: P.DC_PROC_KILL, pid });
       });
       const tr = el('tr', { class: g.cpu >= 25 ? 'hot' : '' }, [
@@ -1096,11 +1128,9 @@ export function initOperator({ showScreen }) {
   $('tbMic').addEventListener('click', () => setTimeout(() => {
     if (!session) return;
     session.setMicMuted($('tbMic').selected);
-    toast($('tbMic').selected ? 'Ваш микрофон выключен' : 'Ваш микрофон включён');
   }, 0));
   $('tbPeerMic').addEventListener('click', () => setTimeout(() => {
-    $('remoteVoice').muted = $('tbPeerMic').selected;
-    toast($('tbPeerMic').selected ? 'Микрофон пользователя не слышен' : 'Микрофон пользователя снова слышен');
+    voiceOut.muted = $('tbPeerMic').selected;
   }, 0));
   // ---------------- chat ----------------
   $('tbChat').addEventListener('click', () => { if (input) input.releaseAll(); chat.toggle(); });
@@ -1339,11 +1369,12 @@ export function initOperator({ showScreen }) {
   });
   const setVol = () => {
     $('remoteSystemAudio').volume = sliderValue('volSystem') / 100;
-    $('remoteVoice').volume = sliderValue('volVoice') / 100;
-    volumes = { system: sliderValue('volSystem') / 100, voice: sliderValue('volVoice') / 100 };
+    volumes = { system: sliderValue('volSystem') / 100, voice: sliderValue('volVoice') / 100, mic: sliderValue('volMic') / 100 };
+    voiceOut.volume = volumes.voice;
+    if (session) session.setMicGain(volumes.mic);
     savePrefs();
   };
-  for (const id of ['volSystem', 'volVoice']) { $(id).addEventListener('input', setVol); $(id).addEventListener('change', () => setTimeout(setVol, 0)); }
+  for (const id of ['volSystem', 'volVoice', 'volMic']) onSlider(id, setVol);
   document.addEventListener('pointerdown', (e) => {
     const pop = $('volPop');
     if (pop.classList.contains('hidden')) return;
@@ -1415,11 +1446,6 @@ export function initOperator({ showScreen }) {
   });
 
   $('tbMouse').addEventListener('click', () => setTimeout(() => {
-    if ($('tbMouse').selected) {
-      toast('Управление мышью включено');
-    } else {
-      if (input) input.releaseMouse();
-      toast('Управление мышью выключено, клавиатура работает');
-    }
+    if (!$('tbMouse').selected && input) input.releaseMouse(); // the keyboard keeps working
   }, 0));
 }

@@ -47,7 +47,18 @@ function swap(hide, show) {
 document.getElementById('end').addEventListener('click', () => window.banner.end());
 document.getElementById('chat').addEventListener('click', () => window.banner.chat());
 document.getElementById('pen').addEventListener('click', () => window.banner.pen());
-window.banner.onState(({ drawAllowed, pen, unread }) => {
+document.getElementById('mic').addEventListener('click', () => window.banner.voice('mic'));
+document.getElementById('speaker').addEventListener('click', () => window.banner.voice('speaker'));
+function voiceButton(id, shown, off, on, offText) {
+  const b = document.getElementById(id);
+  b.classList.toggle('hidden', !shown);
+  b.classList.toggle('off', !!off);
+  b.title = off ? offText : on;
+  b.setAttribute('aria-pressed', String(!!off));
+}
+window.banner.onState(({ drawAllowed, pen, unread, voice, micOff, spkOff }) => {
+  voiceButton('mic', voice, micOff, 'Выключить мой микрофон: оператор не будет вас слышать', 'Мой микрофон выключен. Включить');
+  voiceButton('speaker', voice, spkOff, 'Не слышать оператора', 'Вы не слышите оператора. Включить его голос');
   const p = document.getElementById('pen');
   p.classList.toggle('hidden', !drawAllowed);
   p.classList.toggle('on', !!pen);
@@ -75,5 +86,5 @@ document.getElementById('expand').addEventListener('click', async () => {
 });
 window.banner.onInfo(({ operatorId, sounds }) => {
   soundsOn = sounds !== false;
-  document.getElementById('who').textContent = 'Оператор ID ' + operatorId + ' подключён к вашему компьютеру';
+  document.getElementById('who').textContent = 'Подключён оператор ID ' + operatorId;
 });

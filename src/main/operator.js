@@ -26,7 +26,7 @@ function createOperator({ identity, ui, handleMain, popups, isHostBusy, settings
   const RESUME_WAIT_MS = 10 * 60 * 1000; // the host waits as long
   const RELINK_EVERY_MS = 3000;
   // answers that mean the session is really over (no point in trying again)
-  const FINAL = /^(Неверный пароль|Эта ссылка уже использована|Сессия больше недействительна|Другая сторона не подтвердила|Не удалось проверить ID|Ответ хоста не расшифровался|Неверная ссылка|Пароль состоит)/;
+  const FINAL = /^(Неверный пароль|Эта ссылка уже использована|Сеанс больше недействителен|Другая сторона не подтвердила|Не удалось проверить ID|Ответ пользователя не расшифровался|Неверная ссылка|Пароль состоит)/;
 
   function end(reason, why = '') {
     const live = !!client || !!relink;
@@ -57,7 +57,7 @@ function createOperator({ identity, ui, handleMain, popups, isHostBusy, settings
   function wire(c, mine) {
     c.on('permission', (g) => {
       if (!mine()) return;
-      if (!Object.values(g).some(Boolean)) return end('Хост отклонил подключение');
+      if (!Object.values(g).some(Boolean)) return end('Пользователь отклонил подключение');
       granted = g;
       if (c.resumed) { // came back after a drop: same session, same window
         if (!c.host || c.host.id !== hostId) return end('После переподключения ответил другой компьютер (другой ID), сеанс завершён');
@@ -71,7 +71,7 @@ function createOperator({ identity, ui, handleMain, popups, isHostBusy, settings
     });
     c.on('signal', (data) => {
       if (!mine()) return;
-      if (data && data.bye) return end(typeof data.bye === 'string' ? data.bye.slice(0, 200) : 'Хост завершил сессию');
+      if (data && data.bye) return end(typeof data.bye === 'string' ? data.bye.slice(0, 200) : 'Пользователь завершил сеанс');
       if (!granted) return;
       const d = require('./steamNet').filterSignal(data, settings);
       if (d) ui.send('op:signal', d);
@@ -118,7 +118,7 @@ function createOperator({ identity, ui, handleMain, popups, isHostBusy, settings
 
   handleMain('op:connect', async ({ link, password, viewOnly } = {}) => {
     if (client || relink) return { ok: false, error: 'Подключение уже идёт' };
-    if (isHostBusy()) return { ok: false, error: 'Сначала остановите свою сессию: одновременно может быть только одна' };
+    if (isHostBusy()) return { ok: false, error: 'Сначала остановите свой сеанс: одновременно может быть только один' };
     if (chatFiles) await chatFiles.clear(); // files from the last session's chat (kept until now so they could still be saved)
 
     const requested = { view_screen: true, control_input: !viewOnly, force_control: !viewOnly, file_manager: !viewOnly, clipboard: !viewOnly, voice_chat: !viewOnly, system_audio: true, draw: true, pointer: true, ghost: true, screenshot: true };
@@ -291,7 +291,7 @@ function createOperator({ identity, ui, handleMain, popups, isHostBusy, settings
   // local filesystem for the left pane ("Мой компьютер")
   const LOCAL_OPS = ['roots', 'list', 'stat', 'openRead', 'read', 'close', 'openWrite', 'write', 'finishWrite', 'abortWrite', 'mkdir', 'rename', 'trash'];
   handleMain('op:fs', async (op, args) => {
-    if (!client || !granted || !granted.file_manager) throw new Error('Менеджер файлов не разрешён в этой сессии');
+    if (!client || !granted || !granted.file_manager) throw new Error('Менеджер файлов не разрешён в этом сеансе');
     if (!LOCAL_OPS.includes(op) || !Array.isArray(args) || args.length > 4) throw new Error('Некорректная операция');
     if (op === 'abortWrite') return store.close(...args);
     const r = await store[op](...args);

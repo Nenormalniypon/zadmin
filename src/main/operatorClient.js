@@ -97,10 +97,10 @@ class OperatorClient extends EventEmitter {
         try { ws.terminate(); } catch { /* ignore */ }
         reject(err);
       };
-      const timer = setTimeout(() => fail(new Error('Таймаут подключения')), 25000);
+      const timer = setTimeout(() => fail(new Error('Тайм-аут подключения')), 25000);
 
       ws.on('unexpected-response', (_req, res) => fail(new Error(res.statusCode === 404
-        ? 'Сессия не найдена. Ссылка устарела или её уже остановили'
+        ? 'Сеанс не найден. Ссылка устарела или его уже остановили'
         : `Сервер ответил ${res.statusCode}`)));
       ws.on('error', (err) => fail(new Error('Не удалось подключиться: ' + err.message)));
       // tunnels drop a silent WebSocket; the host pings too, both directions keep it alive
@@ -115,7 +115,7 @@ class OperatorClient extends EventEmitter {
       ws.on('close', () => {
         clearInterval(keepalive);
         if (!settled) return fail(new Error('Соединение закрыто'));
-        if (!this.closedByUs) this.emit('closed', 'Хост завершил сессию');
+        if (!this.closedByUs) this.emit('closed', 'Пользователь завершил сеанс');
       });
 
       let queue = Promise.resolve();
@@ -158,10 +158,10 @@ class OperatorClient extends EventEmitter {
               let ident = msg;
               if (useEnc) {
                 ident = msg.enc === 1 ? A.boxOpen(encK.box, 'join-s2c', 0, msg.box) : null;
-                if (!ident) return fail(new Error('Ответ хоста не расшифровался, соединение прервано'));
+                if (!ident) return fail(new Error('Ответ пользователя не расшифровался, соединение прервано'));
               }
               const host = verifyPeer(ident.pub, A.transcript.hostId(sN, cN, msg.proof), ident.sig);
-              if (!host) return fail(new Error('Не удалось проверить ID хоста'));
+              if (!host) return fail(new Error('Не удалось проверить ID пользователя'));
               this.host = host;
               this.channel = new A.SecureChannel(A.hmac(key, A.transcript.session(sN, cN)), 'c2s', 's2c', useEnc ? encK.channel : null);
               settled = true;
@@ -170,7 +170,7 @@ class OperatorClient extends EventEmitter {
               return;
             }
             if (msg.type === P.WS_JOIN_REJECTED) {
-              return fail(new Error(typeof msg.reason === 'string' ? msg.reason.slice(0, 200) : 'Отклонено'));
+              return fail(new Error(typeof msg.reason === 'string' ? msg.reason.slice(0, 200).replace('Сессия больше недействительна', 'Сеанс больше недействителен') : 'Отклонено'));
             }
             return ws.terminate();
           }

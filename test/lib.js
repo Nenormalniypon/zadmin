@@ -93,7 +93,43 @@ class Copy {
     spawn(exe || electron, exe ? args : [app, ...args], { env, stdio: 'ignore' });
     this.page = await this.window((u) => u.includes('index.html'), 60000);
     await until('главное окно', () => this.page.ev('!!window.zadmin && !!customElements.get("m3e-button")'), 30000);
+    // the microphone can be "unplugged": unplugMic() / plugMic()
+    await this.page.ev(`(() => {
+      const md = navigator.mediaDevices, real = md.getUserMedia.bind(md);
+      const mics = [];
+      let gone = false, quiet = false;
+      md.getUserMedia = async (c) => {
+        if (gone && c.audio) throw new DOMException('Requested device not found', 'NotFoundError');
+        const s = await real(c);
+        mics.push(...s.getAudioTracks());
+        if (!quiet || !c.audio || c.video) return s;
+        const ctx = new AudioContext(), g = ctx.createGain(), d = ctx.createMediaStreamDestination();
+        g.gain.value = 0.1;
+        ctx.createMediaStreamSource(s).connect(g).connect(d);
+        mics.push(...d.stream.getAudioTracks());
+        return d.stream;
+      };
+      window.__unplugMic = () => { gone = true; for (const t of mics.splice(0)) { t.stop(); t.dispatchEvent(new Event('ended')); } };
+      window.__quietMic = () => { quiet = true; window.__unplugMic(); gone = false; };
+      window.__plugMic = () => { gone = false; };
+    })()`);
     await sleep(1500);
+  }
+
+  /** How loud the other side's voice arrives in this copy (energy per second, before this copy's own volume). */
+  async heard(element, ms = 2500) {
+    const energy = () => this.page.ev(`(async () => {
+      const s = document.getElementById(${JSON.stringify(element)}).srcObject;
+      const r = s && window.__pc.getReceivers().find((x) => x.track === s.getAudioTracks()[0]);
+      if (!r) throw new Error('нет дорожки голоса');
+      let e = null;
+      (await r.getStats()).forEach((x) => { if (x.type === 'inbound-rtp') e = [x.totalAudioEnergy, x.totalSamplesDuration]; });
+      return e;
+    })()`);
+    const a = await energy();
+    await sleep(ms);
+    const b = await energy();
+    return b[1] > a[1] ? (b[0] - a[0]) / (b[1] - a[1]) : 0;
   }
 
   /** A window of this copy by its address. */
@@ -184,10 +220,13 @@ class Network {
       const P = RTCPeerConnection.prototype, srd = P.setRemoteDescription;
       P.addIceCandidate = () => Promise.resolve();
       P.setRemoteDescription = function (d) {
+        window.__pc = this;
         return srd.call(this, d && d.sdp ? { type: d.type, sdp: d.sdp.split('\\r\\n').filter((l) => !l.startsWith('a=candidate')).join('\\r\\n') } : d);
       };
     })()`);
     await op.page.ev(`(() => {
+      const make = RTCPeerConnection.prototype.createDataChannel;
+      RTCPeerConnection.prototype.createDataChannel = function (label, o) { const c = make.call(this, label, o); if (label === 'control') window.__control = c; return c; };
       window.__cands = [];
       const P = RTCPeerConnection.prototype, add = P.addIceCandidate, srd = P.setRemoteDescription;
       P.addIceCandidate = function (c) {

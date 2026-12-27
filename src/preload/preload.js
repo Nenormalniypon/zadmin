@@ -150,6 +150,9 @@ contextBridge.exposeInMainWorld('zadmin', {
     onStrokeClear: on('host:stroke-clear'),
     onOpenChat: on('host:open-chat'),
     onPen: on('host:pen'),
+    voiceGet: invoke('host:voice-get'),
+    voiceSet: invoke('host:voice-set'),
+    onVoice: on('host:voice'), // the user's microphone / the operator's voice switched on the red banner
     onDrawAllowed: on('host:draw-allowed'),
     onStatus: on('host:status'),
     onLog: on('host:log'),

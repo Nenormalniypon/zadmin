@@ -13,7 +13,8 @@ import '@m3e/web/form-field';
 import '@m3e/web/select';
 import '@m3e/web/option';
 import '@m3e/web/slider';
-import '@m3e/web/segmented-button';
+import '@m3e/web/button-group';
+import '@m3e/web/split-button';
 import '@m3e/web/menu';
 import '@m3e/web/shape';
 import '@m3e/web/snackbar';
@@ -22,6 +23,7 @@ import { $, el, icon, toast, ask, fmtBytes } from './ui.js';
 import { initTips } from './tips.js';
 import P from '../shared/protocol.js';
 import { refreshIce } from './ice.js';
+import { initSettingsSearch } from './settingsSearch.js';
 import { loadAudioPrefs, audioPrefs, saveAudioPrefs, listDevices, openMicStream, setSink } from './audioDevices.js';
 import { initTheme } from './theme.js';
 import { initHomeCompact } from './homeCompact.js';
@@ -203,7 +205,7 @@ async function initAppDialog() {
         await window.zadmin.app.tunnelSet(t.id);
         $('tunnelList').classList.add('no-intro'); // re-render without replaying the arrival
         renderTunnels(st);
-        toast(t.installed ? `Туннель: ${t.label}. Сработает при следующем запуске сессии` : `Туннель: ${t.label}. Нужное установится при запуске сессии, или нажмите «Установить» сейчас`);
+        toast(t.installed ? `Туннель: ${t.label}. Сработает при следующем запуске сеанса` : `Туннель: ${t.label}. Нужное установится при запуске сеанса, или нажмите «Установить» сейчас`);
       };
       card.addEventListener('click', choose);
       card.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(); } });
@@ -270,7 +272,8 @@ async function initAppDialog() {
     try { localStorage.setItem('zadmin.settingsSection', name); } catch { /* private mode */ }
     window.dispatchEvent(new CustomEvent('zadmin:settings-section', { detail: name }));
   };
-  for (const b of document.querySelectorAll('#setNav button')) b.addEventListener('click', () => showSection(b.dataset.sec));
+  const search = initSettingsSearch(showSection);
+  for (const b of document.querySelectorAll('#setNav button')) b.addEventListener('click', () => { search.clear(); showSection(b.dataset.sec); });
   try { const last = localStorage.getItem('zadmin.settingsSection'); if (last && document.querySelector(`#setNav button[data-sec="${last}"]`)) showSection(last, true); } catch { /* ignore */ }
   $('btnOpenLog').addEventListener('click', () => window.zadmin.app.openLog());
   // ---- session history ----
@@ -386,7 +389,7 @@ async function initAppDialog() {
   function updShowResult(r) {
     updMark(!!r.newer);
     if (!r.newer) {
-      updState('latest', 'У вас последняя версия', r.current === r.latest ? `Установлена ${r.current}, на GitHub тоже ${r.latest}` : `Установлена ${r.current}, на GitHub ${r.latest}`);
+      updState('latest', 'У вас последняя версия', r.current === r.latest ? `Установлена ${r.current}` : `Установлена ${r.current}, на GitHub ${r.latest}`);
       return;
     }
     upd.latest = r.latest;
@@ -402,7 +405,7 @@ async function initAppDialog() {
   function updMark(on) {
     updShow('updDot', on);
     updShow('updNavDot', on);
-    $('btnAppSettings').setAttribute('title', on ? 'Вышла новая версия: ⚙ → Информация' : 'Доверенные операторы и сведения');
+    $('btnAppSettings').setAttribute('title', on ? 'Вышла новая версия: ⚙ → Информация' : 'Настройки');
   }
   // the quiet check at start (main/updater.js)
   let updToasted = false;
@@ -535,6 +538,7 @@ async function initAppDialog() {
   });
 
   async function openSettings(section) {
+    search.clear(); // before the waiting below: it must not wipe what is typed right after opening
     await Promise.all([render(), renderStorage(), renderTunnels(), renderAdmin(), renderTurn(), renderAudio()]);
     if (section) showSection(section);
     else window.dispatchEvent(new CustomEvent('zadmin:settings-section', { detail: currentSec }));
@@ -566,7 +570,7 @@ async function initAppDialog() {
   const saveAudio = async () => {
     const v = (sel) => (sel.value === 'default' ? '' : sel.value || '');
     await saveAudioPrefs({ mic: v($('setMic')), speaker: v($('setSpeaker')), processing: $('setMicProcessing').checked });
-    $('audioNote').textContent = 'Динамики меняются сразу, микрофон со следующего сеанса';
+    $('audioNote').textContent = 'Динамики и микрофон меняются сразу, даже во время сеанса';
   };
   $('setSpeaker').addEventListener('change', () => setTimeout(saveAudio, 0));
   $('setMicProcessing').addEventListener('change', () => setTimeout(async () => {

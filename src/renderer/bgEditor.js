@@ -1,4 +1,4 @@
-import { $, el } from './ui.js';
+import { $, el, segValue, setSeg } from './ui.js';
 
 // Wallpaper editor (⚙ → Оформление → «Изменить»), like choosing a picture in Telegram: the whole picture,
 // GIF or video is shown, a frame on top marks the part that becomes the wallpaper. The frame moves with
@@ -128,11 +128,10 @@ export function openBgEditor({ url, kind, crop, aspect }) {
 
     // ---- shape: like the window / free ----
     function syncLock() {
-      for (const b of $('bgEditShape').querySelectorAll('m3e-button-segment')) b.checked = (b.value === 'window') === locked;
+      setSeg($('bgEditShape'), locked ? 'window' : 'free');
     }
     const onShape = () => setTimeout(() => {
-      const v = [...$('bgEditShape').querySelectorAll('m3e-button-segment')].find((b) => b.checked);
-      locked = !v || v.value === 'window';
+      locked = segValue($('bgEditShape')) !== 'free';
       if (locked && r) {
         const cx = f.x + f.w / 2, cy = f.y + f.h / 2;
         let w = f.w, h = w / ratio();

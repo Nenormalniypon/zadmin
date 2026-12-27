@@ -14,7 +14,7 @@ html.style-xp .xp-replaced { display: none !important; }
 .xp-check.dis.on { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 11 11'%3E%3Cpath d='M2 5.2l2.2 2.3L9 2.6' fill='none' stroke='%23b2b0a3' stroke-width='2'/%3E%3C/svg%3E");
   background-color: #f5f4ea; background-size: 11px 11px; background-repeat: no-repeat; background-position: center; }
 
-/* radio buttons (were segmented buttons) */
+/* radio buttons (were button groups) */
 .xp-radios { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
 .xp-radio { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; cursor: pointer; color: var(--xp-text); }
 .xp-radio .dot { position: relative; flex: none; width: 13px; height: 13px; box-sizing: border-box; border-radius: 50%; border: 1px solid #1c5180;

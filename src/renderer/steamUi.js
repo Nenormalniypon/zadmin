@@ -132,10 +132,14 @@ export function initSteamUi() {
   window.addEventListener('zadmin:steam-pops', () => renderPops());
 
   // operator side: an invite accepted in Steam
+  const inSession = () => document.body.classList.contains('in-session');
   z().onInvite(async (inv) => {
     if (!inv || !inv.link) return;
-    const yes = await ask({ title: `${inv.name} приглашает подключиться`, text: 'Вы подключитесь к его компьютеру через Steam, ссылку и пароль вводить не нужно. Он ещё раз подтвердит подключение у себя.', ok: 'Подключиться' });
+    const yes = await ask({ title: `${inv.name} приглашает подключиться`, text: 'Вы подключитесь к его компьютеру через Steam, ссылку и пароль вводить не нужно. Он ещё раз подтвердит подключение у себя.' + (inSession() ? ' Текущий сеанс завершится.' : ''), ok: 'Подключиться' });
     if (!yes) return;
+    // the old session may still be waiting for a lost connection: without this the new one was refused
+    if (inSession()) $('tbEnd').click();
+    for (let i = 0; i < 40 && (inSession() || $('btnConnect').disabled); i++) await new Promise((r) => setTimeout(r, 100));
     const set = (id, v) => { const e = $(id); e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); };
     set('opLink', inv.link);
     set('opPassword', inv.password);

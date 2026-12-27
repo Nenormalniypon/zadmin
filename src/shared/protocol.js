@@ -124,6 +124,12 @@ module.exports = {
     }
     return null;
   },
+  /** "1 файл, 2 файла, 5 файлов": plural(n, 'файл', 'файла', 'файлов') */
+  plural(n, one, few, many) {
+    const a = Math.abs(n) % 100;
+    const b = a % 10;
+    return `${n} ${a > 10 && a < 20 ? many : b === 1 ? one : b > 1 && b < 5 ? few : many}`;
+  },
   applyNeeds(g) {
     const P = module.exports;
     // view_screen first, then control_input, then what hangs on them

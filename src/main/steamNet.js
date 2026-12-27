@@ -25,6 +25,10 @@ const T_END = 3;
 const CB_CONN_STATUS = 1221; // SteamNetConnectionStatusChangedCallback_t
 const CB_JOIN_REQUESTED = 337; // GameRichPresenceJoinRequested_t (a friend's invite accepted in Steam)
 const CFG_FORCE_RELAY_CLUSTER = 29; // SDRClient_ForceRelayCluster (checked by name at start)
+const CB_SERVERS_CONNECTED = 101;
+const CB_SERVERS_DISCONNECTED = 103; // Steam lost its servers (the internet dropped)
+const CB_IPC_FAILURE = 117;          // the Steam client is gone (closed or crashed)
+const CB_STEAM_SHUTDOWN = 704;       // Steam asks games to let it close
 let inviteHandler = null;
 let forcedPop = '';
 const ST = { NONE: 0, CONNECTING: 1, FINDING_ROUTE: 2, CONNECTED: 3, CLOSED_BY_PEER: 4, PROBLEM: 5 };
@@ -62,6 +66,7 @@ function lib() {
     utils: f('SteamAPI_SteamNetworkingUtils_SteamAPI_v004', 'uintptr_t', []),
     friendsI: f('SteamAPI_SteamFriends_v017', 'uintptr_t', []),
     userI: f('SteamAPI_SteamUser_v023', 'uintptr_t', []),
+    loggedOn: f('SteamAPI_ISteamUser_BLoggedOn', 'bool', ['uintptr_t']),
     getSteamId: f('SteamAPI_ISteamUser_GetSteamID', 'uint64', ['uintptr_t']),
     personaName: f('SteamAPI_ISteamFriends_GetPersonaName', 'str', ['uintptr_t']),
     friendName: f('SteamAPI_ISteamFriends_GetFriendPersonaName', 'str', ['uintptr_t', 'uint64']),
@@ -138,6 +143,7 @@ async function ready(timeoutMs = 25000) {
   const t0 = Date.now();
   let last = '';
   for (;;) {
+    if (!state) throw new Error('Steam закрыт. Запустите Steam и попробуйте ещё раз');
     const st = netStatus();
     const line = `сертификат: ${AVAIL[st.auth] || st.auth}${st.authMsg ? ' (' + st.authMsg + ')' : ''}, конфиг сети: ${AVAIL[st.config] || st.config}, серверы Valve: ${AVAIL[st.anyRelay] || st.anyRelay}`;
     if (line !== last) { log('steam: ' + line); last = line; }
@@ -153,6 +159,9 @@ async function ready(timeoutMs = 25000) {
 /** Starts the Steam API once (AppID 480). Throws a readable error. */
 function ensure(onLog) {
   if (onLog) log = onLog;
+  if (state && health.stale && !links.size) reset('начинаем связь со Steam заново');
+  wanted = true;
+  startWatch();
   if (state) return { steamId: state.steamId, name: state.name };
   const a = lib();
   if (!a.isRunning()) throw new Error('Steam не запущен. Запустите Steam и войдите в аккаунт');
@@ -179,10 +188,95 @@ function ensure(onLog) {
   a.setCfgInt(s.utils, CFG.SEND_BUFFER, 4 * 1024 * 1024);
   a.setRich(s.friends, 'zadmin', '1');
   state = s;
+  health = { pid: steamPid(), offline: !a.loggedOn(s.user), stale: false };
   log(`steam: вошли как ${s.name} (${s.steamId})`);
   if (forcedPop) setPop(forcedPop);
   startPolling();
   return { steamId: s.steamId, name: s.name };
+}
+
+// ---------------- Steam gone and back ----------------
+// The Steam API is tied to the Steam client it was started with. When that client restarts, or loses its
+// servers together with the internet, invites stop reaching this program (Steam no longer counts it as
+// the running game) although everything here looks alive. So the watch below notices both and starts
+// the API anew, as if Z Admin had been restarted. A connection that still works is never cut for it.
+
+const WATCH_MS = 3000;
+let wanted = false;   // Steam is used in this run: keep it working
+let health = { pid: 0, offline: false, stale: false };
+let watchTimer = null;
+let watchNote = '';
+let regGet = null;
+
+/** Process ID of the running Steam client, 0 when it isn't running. */
+function steamPid() {
+  try {
+    if (!regGet) regGet = require('koffi').load('advapi32.dll').func('__stdcall', 'RegGetValueW', 'int32', ['uintptr_t', 'str16', 'str16', 'uint32', 'void *', 'void *', 'void *']);
+    const out = Buffer.alloc(4);
+    const len = Buffer.alloc(4);
+    len.writeUInt32LE(4, 0);
+    const HKCU = 0x80000001;
+    const RRF_RT_REG_DWORD = 0x10;
+    return regGet(HKCU, 'Software\\Valve\\Steam\\ActiveProcess', 'pid', RRF_RT_REG_DWORD, null, out, len) === 0 ? out.readUInt32LE(0) : 0;
+  } catch { return 0; }
+}
+
+function note(text) {
+  if (text && text !== watchNote) log('steam: ' + text);
+  watchNote = text;
+}
+
+/** Closes the API. A session waiting for its operator keeps waiting: relisten() opens its door again. */
+function reset(why) {
+  if (!state) return;
+  log('steam: ' + why);
+  for (const l of [...links.values()]) l.close('Steam перезапускается');
+  if (listen) listen.socket = 0;
+  try { lib().shutdown(); } catch (err) { log('steam: ' + err.message); }
+  state = null;
+}
+
+let relistening = null;
+function relisten() {
+  if (!listen || listen.socket || relistening) return;
+  relistening = ready().then(() => {
+    if (!listen || listen.socket || !state) return;
+    listen.socket = lib().listenP2P(state.sockets, 0, 0, null);
+    log(listen.socket ? 'steam: снова ждём подключения' : 'steam: P2P-сокет не открылся, попробуем ещё раз');
+  }).catch((err) => log('steam: ' + err.message)).finally(() => { relistening = null; });
+}
+
+function watch() {
+  if (!wanted) return;
+  try {
+    const running = lib().isRunning();
+    if (state) {
+      const pid = steamPid();
+      if (!running || (pid && health.pid && pid !== health.pid)) reset(running ? 'Steam перезапустился' : 'Steam закрыт, ждём, пока он снова запустится');
+      else {
+        const offline = !lib().loggedOn(state.user);
+        if (offline && !health.offline) log('steam: нет связи с серверами Steam');
+        if (!offline && health.offline) { log('steam: связь с серверами Steam вернулась'); health.stale = true; }
+        health.offline = offline;
+        // a live connection stays; the rest waits until it ends
+        if (health.stale && !links.size) reset('начинаем связь со Steam заново, чтобы работали приглашения');
+      }
+    }
+    if (!state && running) { ensure(); note(''); }
+    if (state) relisten();
+  } catch (err) { note(err.message); }
+}
+
+function startWatch() {
+  if (watchTimer) return;
+  watchTimer = setInterval(watch, WATCH_MS);
+  if (watchTimer.unref) watchTimer.unref();
+}
+
+/** Z Admin should be reachable through Steam: also when Steam is started later than Z Admin. */
+function keepAlive() {
+  wanted = true;
+  startWatch();
 }
 
 // ---------------- connections ----------------
@@ -330,6 +424,15 @@ function poll() {
           const connect = cstr(b, 8, Math.min(256, b.length - 8));
           log(`steam: принято приглашение от ${from}`);
           if (inviteHandler) inviteHandler({ from, name: peerLabel(from).replace(/^Steam: /, ''), connect });
+        } else if (id === CB_SERVERS_DISCONNECTED) {
+          if (!health.offline) log('steam: нет связи с серверами Steam');
+          health.offline = true;
+        } else if (id === CB_SERVERS_CONNECTED) {
+          if (health.offline) { log('steam: связь с серверами Steam вернулась'); health.stale = true; }
+          health.offline = false;
+        } else if (id === CB_IPC_FAILURE || id === CB_STEAM_SHUTDOWN) {
+          log('steam: Steam закрывается');
+          health.pid = -1; // the watch starts over with the next Steam
         }
       } finally {
         a.mdFree(state.pipe);
@@ -384,9 +487,9 @@ async function listenOn(localPort) {
 
 function stopListening() {
   if (!listen) return;
-  try { lib().closeListen(state.sockets, listen.socket); } catch { /* ignore */ }
+  try { if (state && listen.socket) lib().closeListen(state.sockets, listen.socket); } catch { /* ignore */ }
   listen = null;
-  for (const l of [...links.values()]) if (l.role === 'host') l.close('сессия остановлена');
+  for (const l of [...links.values()]) if (l.role === 'host') l.close('сеанс остановлен');
 }
 
 /** Name shown to the host for a signaling TCP connection that came through Steam. */
@@ -428,7 +531,7 @@ function dialOnce(steamId, { timeoutMs = 30000 } = {}) {
   startPolling();
   log(`steam: подключаемся к ${steamId}…`);
   return new Promise((resolve, reject) => {
-    const t = setTimeout(() => { link.close('тайм-аут'); reject(new Error('Steam не смог соединиться с хостом за 30 секунд. У хоста должен быть запущен Z Admin в режиме Steam')); }, timeoutMs);
+    const t = setTimeout(() => { link.close('тайм-аут'); reject(new Error('Steam не смог соединиться с пользователем за 30 секунд. У него должен быть запущен Z Admin в режиме Steam')); }, timeoutMs);
     link.onClosed = (why) => { clearTimeout(t); reject(new Error('Steam: ' + why)); };
     link.onConnected = () => {
       clearTimeout(t);
@@ -644,4 +747,4 @@ function filterSignal(data, settings) {
   return data;
 }
 
-module.exports = { pops, setPop, friends, invite, onInvite, steamOnly, filterSignal, setLog, ready, ensure, listenOn, stopListening, labelForLocalPort, dial, relayInfo, active, peerLabel };
+module.exports = { keepAlive, _test: { lib, watch, reset, get health() { return health; }, get state() { return state; }, get listen() { return listen; } }, pops, setPop, friends, invite, onInvite, steamOnly, filterSignal, setLog, ready, ensure, listenOn, stopListening, labelForLocalPort, dial, relayInfo, active, peerLabel };

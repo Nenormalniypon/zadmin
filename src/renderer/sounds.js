@@ -2,7 +2,7 @@
 // a short "tap" on press, and a rising / falling pair for toggles.
 
 const INTERACTIVE = [
-  'm3e-button', 'm3e-icon-button', 'm3e-button-segment', 'm3e-menu-item', 'm3e-option',
+  'm3e-button', 'm3e-icon-button', 'm3e-menu-item', 'm3e-option',
   'm3e-checkbox', 'm3e-switch', 'm3e-select', '.swatch', '.fm-table tr.item', 'button',
 ].join(',');
 
@@ -158,7 +158,9 @@ export function initSounds() {
     const el = target(e);
     if (!el) return;
     const isToggle = el.hasAttribute('toggle') || el.matches('m3e-switch, m3e-checkbox');
-    if (isToggle) {
+    if (el.matches('m3e-button-group > *')) {
+      sounds.toggle(true); // one of a choice: it only ever switches on
+    } else if (isToggle) {
       // the state flips after the click; predict it from the current one
       const on = el.matches('m3e-switch, m3e-checkbox') ? !el.checked : !el.selected;
       sounds.toggle(on);

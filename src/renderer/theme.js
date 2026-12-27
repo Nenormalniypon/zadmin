@@ -1,5 +1,5 @@
 import { getColorFromImage } from '@m3e/web/theme';
-import { $, el, icon, onSegChange } from './ui.js';
+import { $, el, icon, setSeg, onSegChange } from './ui.js';
 import { openBgEditor } from './bgEditor.js';
 
 const PRESETS = ['#6750A4', '#0061A4', '#006A6A', '#3A6A00', '#8B5000', '#B3261E', '#984061', '#5C5F62'];
@@ -251,12 +251,10 @@ export async function initTheme() {
     // style cards; in XP there is no "Авто" and no Monet colours
     for (const c of $('thStyle').querySelectorAll('.style-card')) c.classList.toggle('selected', c.dataset.style === t.style);
     const sch = schemeNow();
-    $('thLayout').querySelectorAll('m3e-button-segment').forEach((x) => { x.checked = x.value === (t.layout === 'compact' ? 'compact' : 'normal'); });
-    $('thScheme').querySelectorAll('m3e-button-segment').forEach((x) => {
-      x.checked = x.value === sch;
-      if (x.value === 'auto') x.classList.toggle('hidden', isXp());
-    });
-    $('thContrast').querySelectorAll('m3e-button-segment').forEach((x) => { x.checked = x.value === t.contrast; });
+    setSeg($('thLayout'), t.layout === 'compact' ? 'compact' : 'normal');
+    setSeg($('thScheme'), sch);
+    $('thScheme').querySelector('[value="auto"]').classList.toggle('hidden', isXp());
+    setSeg($('thContrast'), t.contrast);
     $('thVariant').value = t.variant;
     renderSwatches();
   }

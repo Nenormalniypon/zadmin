@@ -19,6 +19,7 @@ const IDLE_SESSION_TIMEOUT_MS = 15 * 60 * 1000;
 const PERMISSION_TIMEOUT_MS = 60 * 1000;
 const AUTH_TTL_MS = 30 * 60 * 1000;
 const RESUME_WAIT_MS = 10 * 60 * 1000; // the operator's internet dropped: how long the session waits for it
+const BANNER_WIDTH = 890;
 const KILL_SHORTCUT = 'CommandOrControl+Alt+Shift+X';
 
 /**
@@ -92,7 +93,20 @@ function createHost({ settings, identity, ui, handleMain, popups, isOperatorBusy
   });
 
   function bannerState() {
-    if (banner && !banner.isDestroyed()) banner.webContents.send('banner:state', { drawAllowed, pen: overlay.pen, unread });
+    if (banner && !banner.isDestroyed()) banner.webContents.send('banner:state', { drawAllowed, pen: overlay.pen, unread, voice: !!(grant && grant.voice_chat), micOff: hostVoice().micOff, spkOff: hostVoice().spkOff });
+  }
+
+  // The user's own microphone and the operator's voice on this PC. Changed only from here (the banner and
+  // the main window); the operator has no command for it. Kept for the next sessions too.
+  function hostVoice() {
+    const v = settings.get('hostVoice', null) || {};
+    const n = (x) => (Number.isFinite(x) ? Math.min(2, Math.max(0, x)) : 1);
+    return { micOff: v.micOff === true, spkOff: v.spkOff === true, mic: n(v.mic), voice: n(v.voice) };
+  }
+  function setVoice(patch) {
+    settings.set('hostVoice', { ...hostVoice(), ...patch });
+    ui.send('host:voice', hostVoice());
+    bannerState();
   }
 
   const touch = () => { lastActivity = Date.now(); };
@@ -123,8 +137,8 @@ function createHost({ settings, identity, ui, handleMain, popups, isOperatorBusy
   // ---------------- session lifecycle ----------------
 
   handleMain('host:create', async () => {
-    if (signaling) return { ok: false, error: 'Сессия уже запущена' };
-    if (isOperatorBusy()) return { ok: false, error: 'Сначала отключитесь от другого компьютера: одновременно может быть только одна сессия' };
+    if (signaling) return { ok: false, error: 'Сеанс уже запущен' };
+    if (isOperatorBusy()) return { ok: false, error: 'Сначала отключитесь от другого компьютера: одновременно может быть только один сеанс' };
     if (chatFiles) await chatFiles.clear(); // files from the last session's chat
 
     const providerId = tunnels.PROVIDERS[settings.get('tunnel')] ? settings.get('tunnel') : 'cloudflare';
@@ -350,7 +364,7 @@ function createHost({ settings, identity, ui, handleMain, popups, isOperatorBusy
       if (grant && mins > 0 && Date.now() - lastActivity > mins * 60000) stop(`Оператор ничего не делал ${mins} мин, сеанс завершён`);
     }, 15000);
     showBanner();
-    globalShortcut.register(KILL_SHORTCUT, () => stop('Сессия завершена горячей клавишей'));
+    globalShortcut.register(KILL_SHORTCUT, () => stop('Сеанс завершён горячей клавишей'));
     log(`Разрешено: ${P.PERMS.filter((k) => g[k]).map((k) => P.PERM_LABELS[k]).join(', ')}. Завершить: Ctrl+Alt+Shift+X`);
     ui.send('host:active', { operatorId: operator.id, remoteIp: operator.ip, granted: g, auto, forceControl });
   }
@@ -376,7 +390,7 @@ function createHost({ settings, identity, ui, handleMain, popups, isOperatorBusy
   }
 
   // the page passes a reason when WebRTC itself gave up (it used to say "завершена вами" then too)
-  handleMain('host:end', (reason) => { stop(typeof reason === 'string' && reason.trim() ? reason.trim().slice(0, 300) : 'Сессия завершена вами'); return { ok: true }; });
+  handleMain('host:end', (reason) => { stop(typeof reason === 'string' && reason.trim() ? reason.trim().slice(0, 300) : 'Сеанс завершён вами'); return { ok: true }; });
 
   function stop(reason) {
     if (stopping) return;
@@ -402,7 +416,9 @@ function createHost({ settings, identity, ui, handleMain, popups, isOperatorBusy
       const s = signaling; signaling = null;
       // tell the operator it is over, or it would keep reconnecting; the tunnel gets a moment to deliver it
       const bye = !!(s && s.operatorSocket);
-      if (bye) s.sendToOperator({ bye: String(reason || 'Пользователь завершил сеанс').slice(0, 200) });
+      // «Сеанс завершён вами / из трея / …» is meant for this side only
+      const told = reason && !/^Сеанс завершён/.test(reason) ? String(reason) : 'Пользователь завершил сеанс';
+      if (bye) s.sendToOperator({ bye: told.slice(0, 200) });
       s && s.stop();
       const t = tunnel; tunnel = null;
       if (t) { if (bye) setTimeout(() => t.kill(), 500); else t.kill(); }
@@ -538,7 +554,7 @@ function createHost({ settings, identity, ui, handleMain, popups, isOperatorBusy
   function showBanner() {
     if (banner) return;
     const { workArea } = screen.getPrimaryDisplay();
-    const width = 800;
+    const width = BANNER_WIDTH;
     const w = new BrowserWindow({
       width, height: 60,
       x: Math.round(workArea.x + (workArea.width - width) / 2), y: workArea.y + 8,
@@ -558,7 +574,7 @@ function createHost({ settings, identity, ui, handleMain, popups, isOperatorBusy
       bannerState();
     });
     w.on('closed', () => {
-      if (banner === w) { banner = null; stop('Сессия завершена (баннер закрыт)'); }
+      if (banner === w) { banner = null; stop('Сеанс завершён (баннер закрыт)'); }
     });
   }
 
@@ -574,13 +590,14 @@ function createHost({ settings, identity, ui, handleMain, popups, isOperatorBusy
     stop,
     isBannerSender: (wc) => !!banner && !banner.isDestroyed() && wc === banner.webContents,
     bannerChat() { openChat(); },
+    bannerVoice(what) { if (what === 'mic') setVoice({ micOff: !hostVoice().micOff }); else setVoice({ spkOff: !hostVoice().spkOff }); },
     togglePen() { if (grant && drawAllowed) overlay.setPen(!overlay.pen); return overlay.pen; },
     /** Collapsed = small red tab at the top edge; it never disappears while a session is live. */
     async setBannerCollapsed(collapsed) {
       if (!banner || banner.isDestroyed()) return false;
       const w = banner;
       const { workArea } = screen.getPrimaryDisplay();
-      const width = collapsed ? 250 : 800;
+      const width = collapsed ? 250 : BANNER_WIDTH;
       const height = collapsed ? 30 : 60;
       const to = { x: Math.round(workArea.x + (workArea.width - width) / 2), y: workArea.y + (collapsed ? 0 : 8), width, height };
       const from = w.getBounds();
@@ -644,12 +661,20 @@ function createHost({ settings, identity, ui, handleMain, popups, isOperatorBusy
           log('Оператор управляет мышью, даже когда вы двигаете свою (вы так разрешили). Завершить: Ctrl+Alt+Shift+X');
         } else if (g.control_input && !grant.control_input && !forceControl) injector.startWatch();
         grant = g;
+        bannerState();
         history.addRights(hist, rightsOf(g));
         log(`Добавлены права: ${want.filter((k) => r.checks[k]).map((k) => P.PERM_LABELS[k]).join(', ')}`);
         return g;
       });
 
       // ---- verification code ----
+      handleMain('host:voice-get', () => hostVoice());
+      handleMain('host:voice-set', (v) => {
+        const patch = {};
+        for (const k of ['voice', 'mic']) if (v && Number.isFinite(v[k])) patch[k] = Math.min(2, Math.max(0, v[k]));
+        settings.set('hostVoice', { ...hostVoice(), ...patch });
+        return true;
+      });
       handleMain('host:sas', () => (signaling ? signaling.sas() : []));
 
       // ---- chat / misc activity from the operator ----
@@ -763,7 +788,7 @@ function createHost({ settings, identity, ui, handleMain, popups, isOperatorBusy
       });
 
       handleMain('host:info', async () => {
-        if (!grant) throw new Error('Нет активной сессии');
+        if (!grant) throw new Error('Нет активного сеанса');
         return {
           os: `${os.type()} ${os.release()} (${os.arch()})`,
           computerName: os.hostname(),
@@ -975,13 +1000,13 @@ function createHost({ settings, identity, ui, handleMain, popups, isOperatorBusy
         }
         const token = crypto.randomBytes(16).toString('hex');
         auths.set(token, { kind, prefixes: abs, expires: Date.now() + AUTH_TTL_MS, names: names ? new Set(names.map((n) => n.toLowerCase())) : null, newName });
-        log(`Файлы: разрешено «${kindLabels[kind]}» ${abs.length === 1 ? abs[0] : abs.length + ' объектов'}${names ? ': ' + names.slice(0, 20).join(', ') + (names.length > 20 ? ` и ещё ${names.length - 20}` : '') : ''}${newName ? ' → ' + newName : ''}`);
+        log(`Файлы: разрешено «${kindLabels[kind]}» ${abs.length === 1 ? abs[0] : P.plural(abs.length, 'объект', 'объекта', 'объектов')}${names ? ': ' + names.slice(0, 20).join(', ') + (names.length > 20 ? ` и ещё ${names.length - 20}` : '') : ''}${newName ? ' → ' + newName : ''}`);
         return { token };
       }
 
       function getAuth(token, kind, p) {
         const a = auths.get(token);
-        if (!a || a.kind !== kind || a.expires < Date.now()) throw new Error('Операция не разрешена хостом');
+        if (!a || a.kind !== kind || a.expires < Date.now()) throw new Error('Операция не разрешена пользователем');
         const abs = absPath(p);
         if (!a.prefixes.some((pre) => isInside(abs, pre))) throw new Error('Путь вне разрешённой области');
         return { abs, a };

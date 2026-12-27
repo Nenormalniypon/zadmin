@@ -1,6 +1,6 @@
 import P from '../shared/protocol.js';
 import { rtcConfig, steamAssist, watchPath, describePair } from './ice.js';
-import { openMicStream } from './audioDevices.js';
+import { createMic } from './voice.js';
 import { filesClient } from './fmProtocol.js';
 import { createChatFileLink } from './chatFileLink.js';
 
@@ -17,13 +17,13 @@ export function videoCodecs() {
  */
 // gen: number of this connection inside the session (a new one after the internet dropped); the host
 // starts its side anew when an offer brings another number. onLost: the path died after it worked.
-export async function startOperatorSession({ granted, encoder, videoEl, sysAudioEl, voiceEl, selfInfo, gen = 0, onLog, onEnded, onLost, onControl, onConnected, onStatus, onNotice, onChatFile }) {
+export async function startOperatorSession({ granted, encoder, videoEl, sysAudioEl, voiceEl, voice = {}, onMicState, selfInfo, gen = 0, onLog, onEnded, onLost, onControl, onConnected, onStatus, onNotice, onChatFile }) {
   const z = window.zadmin.op;
   const pc = new RTCPeerConnection(rtcConfig());
   steamAssist(pc, 'operator', (s) => onLog && onLog(s));
   watchPath(pc, (s) => onLog && onLog(s));
   let streams = { screen: null, mic: null };
-  let micStream = null;
+  let mic = null; // voice.js: stays the same track when the microphone dies and comes back
   let videoTx = null;
   let sysTx = null;   // computer sound from the host
   let voiceTx = null; // our mic to the host and the host's mic back
@@ -72,17 +72,16 @@ export async function startOperatorSession({ granted, encoder, videoEl, sysAudio
 
   async function addVoice() {
     try {
-      const opened = await openMicStream();
-      micStream = opened.stream;
+      mic = createMic({ muted: voice.micOff === true, gain: voice.mic === undefined ? 1 : voice.mic, onLog, onChange: (state) => onMicState && onMicState(state) });
+      const opened = await Promise.race([mic.open(), new Promise((_, rej) => setTimeout(() => rej(new Error('нет ответа 10 с')), 10000))]);
       if (opened.fallback) onLog && onLog('Выбранный микрофон не открылся, взяли микрофон Windows по умолчанию');
       // its OWN transceiver: addTrack() would take over the free "computer sound" one created just above,
       // and then the host's voice had no channel left (operator heard nothing from the host)
-      const t = micStream.getAudioTracks()[0];
-      voiceTx = t ? pc.addTransceiver(t, { direction: 'sendrecv', streams: [micStream] }) : pc.addTransceiver('audio', { direction: 'recvonly' });
     } catch (err) {
+      // the track is sent anyway: silent now, with a voice as soon as a microphone is plugged in
       onLog && onLog('Микрофон недоступен: ' + err.message);
-      voiceTx = pc.addTransceiver('audio', { direction: 'recvonly' });
     }
+    voiceTx = mic ? pc.addTransceiver(mic.stream.getAudioTracks()[0], { direction: 'sendrecv', streams: [mic.stream] }) : pc.addTransceiver('audio', { direction: 'recvonly' });
   }
 
   const control = pc.createDataChannel('control', { ordered: true });
@@ -105,13 +104,13 @@ export async function startOperatorSession({ granted, encoder, videoEl, sysAudio
     // what the host is doing / what failed there (text only, shown as is)
     if (typeof data.status === 'string') {
       const text = data.status.slice(0, 300);
-      onLog && onLog('Хост: ' + text);
+      onLog && onLog('Пользователь: ' + text);
       if (data.fatal === true) return end(text);
       if (pc.connectionState !== 'connected') onStatus && onStatus(text);
       return;
     }
     if (typeof data.notice === 'string') {
-      onLog && onLog('Хост: ' + data.notice);
+      onLog && onLog('Пользователь: ' + data.notice);
       onNotice && onNotice(data.notice.slice(0, 300));
       return;
     }
@@ -125,7 +124,7 @@ export async function startOperatorSession({ granted, encoder, videoEl, sysAudio
         // later) sends a new offer and waits for its answer again.
         if (!awaitingAnswer) return;
         awaitingAnswer = false;
-        onLog && onLog(`ответ хоста получен (${data.sdp.sdp.length} Б)`);
+        onLog && onLog(`ответ пользователя получен (${data.sdp.sdp.length} Б)`);
         await pc.setRemoteDescription({ type: 'answer', sdp: data.sdp.sdp });
         for (const c of earlyCandidates.splice(0)) await pc.addIceCandidate(c).catch(() => {});
         pendingAudio.splice(0).forEach(([t, s]) => routeAudio(t, s));
@@ -176,12 +175,12 @@ export async function startOperatorSession({ granted, encoder, videoEl, sysAudio
     if (ended || pc.remoteDescription) return clearInterval(answerTimer);
     answerTries++;
     if (answerTries <= 2) {
-      onLog && onLog(`ответа от хоста нет ${answerTries * 8} с, отправляем предложение ещё раз`);
+      onLog && onLog(`ответа от пользователя нет ${answerTries * 8} с, отправляем предложение ещё раз`);
       send({ sdp: { type: 'offer', sdp: pc.localDescription.sdp }, gen });
     } else {
       clearInterval(answerTimer);
-      onLog && onLog('ответ от хоста так и не пришёл');
-      onStatus && onStatus('Ответ от пользователя не приходит. Завершите сеанс и подключитесь снова; журнал: %APPDATA%\z-admin\zadmin.log');
+      onLog && onLog('ответ от пользователя так и не пришёл');
+      onStatus && onStatus('Ответ от пользователя не приходит. Завершите сеанс и подключитесь снова; журнал: %APPDATA%\\z-admin\\zadmin.log');
     }
   }, 8000);
   unsubs.push(() => clearInterval(answerTimer));
@@ -238,7 +237,7 @@ export async function startOperatorSession({ granted, encoder, videoEl, sysAudio
     ended = true;
     clearTimeout(disconnectTimer);
     unsubs.splice(0).forEach((u) => u());
-    micStream && micStream.getTracks().forEach((t) => t.stop());
+    if (mic) mic.close();
     try { pc.close(); } catch { /* ignore */ }
     videoEl.srcObject = null;
     sysAudioEl.srcObject = null;
@@ -259,7 +258,9 @@ export async function startOperatorSession({ granted, encoder, videoEl, sysAudio
       return files;
     },
     stats,
-    get hasMic() { return !!micStream; },
+    get hasMic() { return !!mic; },
+    /** a microphone really works right now */
+    get micLive() { return !!mic && mic.live; },
     /** voice chat / computer sound allowed later in the session: make room for them and renegotiate */
     async addMedia({ voice, system }) {
       let changed = false;
@@ -269,9 +270,10 @@ export async function startOperatorSession({ granted, encoder, videoEl, sysAudio
         await offer();
         onLog && onLog(`новое предложение для звука (${pc.localDescription.sdp.length} Б)`);
       }
-      return { hasMic: !!micStream };
+      return { hasMic: !!mic, micLive: !!mic && mic.live };
     },
-    setMicMuted: (muted) => { micStream && micStream.getAudioTracks().forEach((t) => { t.enabled = !muted; }); },
+    setMicMuted: (muted) => { if (mic) mic.setMuted(muted); },
+    setMicGain: (v) => { if (mic) mic.setGain(v); },
     async changeCodec(codec) {
       setCodec(codec);
       await offer(); // renegotiate; the host answers again

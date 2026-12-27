@@ -1,7 +1,7 @@
 import P from '../shared/protocol.js';
 import { serveFiles } from './fmProtocol.js';
 import { rtcConfig, steamAssist, watchPath } from './ice.js';
-import { openMicStream } from './audioDevices.js';
+import { createMic } from './voice.js';
 import { createClipSync } from './clipSync.js';
 import { createChatFileLink } from './chatFileLink.js';
 
@@ -108,13 +108,14 @@ async function captureSystemAudio(onLog = () => {}) {
  */
 // gen / firstSignal: a new connection after the operator's internet dropped starts from its offer;
 // onRestart(offer): the operator sent an offer of another connection, start a new one with it
-export function startHostSession({ granted, voiceEl, gen = 0, firstSignal = null, onLog, onEnded, onRestart, onMicState, onChat, onPermRequest, onPeerInfo, onChatFile }) {
+export function startHostSession({ granted, voiceEl, voice = {}, gen = 0, firstSignal = null, onLog, onEnded, onRestart, onMicState, onChat, onPermRequest, onPeerInfo, onChatFile }) {
   let chatFiles = null; // files in the chat: the operator (0.5.6+) opens a 'chatfile' channel
   const z = window.zadmin.host;
   const pc = new RTCPeerConnection(rtcConfig());
   steamAssist(pc, 'host', (s) => onLog && onLog(s));
   watchPath(pc, (s) => onLog && onLog(s));
   const screenStream = new MediaStream();
+  let mic = null; // voice.js: stays the same track when the microphone dies and comes back
   let micStream = null;
   let videoTrack = null;
   let sysAudioTrack = null;
@@ -129,8 +130,9 @@ export function startHostSession({ granted, voiceEl, gen = 0, firstSignal = null
   let offerBusy = null; // sdp of the offer being answered right now
   let disconnectTimer = null;
   let worked = gen > 0;      // the path worked once: a drop now waits for the operator to reconnect
-  let peerResume = false;
-  let micMuted = false;      // kept for a mic that opens later (a new connection after a drop)    // the operator's version reconnects by itself after a drop
+  let peerResume = false;    // the operator's version reconnects by itself after a drop
+  let micMuted = voice.micOff === true; // the user's own choice: a new session starts with it too
+  let micGain = voice.mic === undefined ? 1 : voice.mic;
   let cropTimer = 0;   // "Только игра": follows the window
   let crop = null;
   let statsTimer = 0;
@@ -417,23 +419,23 @@ export function startHostSession({ granted, voiceEl, gen = 0, firstSignal = null
       audioTried.mic = true;
       try {
         tell('Пользователь включает микрофон…');
-        const opened = await limit('Микрофон', openMicStream(), 10000);
-        micStream = opened.stream;
-        if (micMuted) micStream.getAudioTracks().forEach((t) => { t.enabled = false; });
-        if (opened.fallback) send({ notice: 'Выбранный у пользователя микрофон не открылся, взяли микрофон Windows по умолчанию' });
+        mic = createMic({ muted: micMuted, gain: micGain, onLog, onChange: (state) => onMicState && onMicState(state) });
+        micStream = mic.stream;
         micStream.getTracks().forEach((t) => pc.addTrack(t, micStream));
-        onMicState && onMicState(true);
-        const t = micStream.getAudioTracks()[0];
-        onLog('Микрофон: ' + (t ? t.label : 'нет дорожки'));
-        if (!t) send({ notice: 'У пользователя нет микрофона' });
+        const opened = await limit('Микрофон', mic.open(), 10000);
+        if (opened.fallback) send({ notice: 'Выбранный у пользователя микрофон не открылся, взяли микрофон Windows по умолчанию' });
+        onLog('Микрофон: ' + opened.label);
       } catch (err) {
         onLog('Микрофон недоступен: ' + err.message);
         const why = err.name === 'NotFoundError' ? 'микрофон не найден' : err.name === 'NotAllowedError' ? 'Windows не дал доступ к микрофону (Параметры → Конфиденциальность → Микрофон)' : err.message;
-        send({ notice: 'У пользователя не открылся микрофон: ' + why + '. Пусть выберет его в ⚙ → Микрофон и динамики' });
+        send({ notice: 'У пользователя не открылся микрофон: ' + why + '. Пусть выберет его в ⚙ → Звук' });
       }
     }
   }
 
+  // Every new offer has its own number in the o= line. A repeated one may differ in the rest (the operator's
+  // addresses found since then), so the texts can't be compared: two answers at once ended the session.
+  const offerId = (sdp) => (/^o=.*$/m.exec(sdp || '') || [''])[0].trim();
   async function onSignal(data) {
     if (ended) return;
     // an offer of a new connection (the operator came back after a drop): this one is replaced
@@ -443,18 +445,18 @@ export function startHostSession({ granted, voiceEl, gen = 0, firstSignal = null
     }
     try {
       if (data.sdp && data.sdp.type === 'offer' && typeof data.sdp.sdp === 'string') {
-        if (offerBusy === data.sdp.sdp) { onLog('Оператор повторил предложение, первое ещё обрабатывается'); return; }
-        if (!firstOffer && pc.signalingState === 'stable' && pc.remoteDescription && pc.remoteDescription.sdp === data.sdp.sdp && pc.localDescription) {
+        if (offerBusy && offerBusy === offerId(data.sdp.sdp)) { onLog('Оператор повторил предложение, первое ещё обрабатывается'); return; }
+        if (!firstOffer && pc.signalingState === 'stable' && pc.remoteDescription && offerId(pc.remoteDescription.sdp) === offerId(data.sdp.sdp) && pc.localDescription) {
           onLog('Оператор повторил предложение, отправляем ответ ещё раз');
           send({ sdp: { type: 'answer', sdp: pc.localDescription.sdp }, streams: { screen: screenStream.id, mic: micStream ? micStream.id : null } });
           return;
         }
-        offerBusy = data.sdp.sdp;
+        offerBusy = offerId(data.sdp.sdp);
         await pc.setRemoteDescription({ type: 'offer', sdp: data.sdp.sdp });
         if (firstOffer) { firstOffer = false; await setupMediaOnce(); tell('Пользователь готов, соединяемся…'); } else await addAudio();
         await pc.setLocalDescription(await pc.createAnswer());
         onLog(`Ответ оператору (${pc.localDescription.sdp.length} Б)`);
-        console.log('[rtc] каналы хоста:', pc.getTransceivers().map((t) => `${t.mid}:${t.receiver.track.kind}:${t.direction}:${t.sender.track ? t.sender.track.label.slice(0, 20) : '-'}`).join(' | '));
+        console.log('[rtc] каналы пользователя:', pc.getTransceivers().map((t) => `${t.mid}:${t.receiver.track.kind}:${t.direction}:${t.sender.track ? t.sender.track.label.slice(0, 20) : '-'}`).join(' | '));
         offerBusy = null;
         send({
           sdp: { type: 'answer', sdp: pc.localDescription.sdp },
@@ -488,7 +490,7 @@ export function startHostSession({ granted, voiceEl, gen = 0, firstSignal = null
     clearInterval(statsTimer);
     unsubs.splice(0).forEach((u) => u());
     [videoTrack, sysAudioTrack].forEach((t) => t && t.stop());
-    micStream && micStream.getTracks().forEach((t) => t.stop());
+    if (mic) mic.close();
     if (voiceEl) voiceEl.srcObject = null;
     try { pc.close(); } catch { /* ignore */ }
     if (!quiet) onEnded(reason);
@@ -509,6 +511,7 @@ export function startHostSession({ granted, voiceEl, gen = 0, firstSignal = null
       ctl({ type: P.DC_GRANT, granted: { ...granted } });
       if (granted.clipboard && (!hadClip || granted.file_manager)) startClipboard();
     },
-    setMicMuted: (muted) => { micMuted = !!muted; micStream && micStream.getAudioTracks().forEach((t) => { t.enabled = !muted; }); },
+    setMicMuted: (muted) => { micMuted = !!muted; if (mic) mic.setMuted(micMuted); },
+    setMicGain: (v) => { micGain = v; if (mic) mic.setGain(v); },
   };
 }

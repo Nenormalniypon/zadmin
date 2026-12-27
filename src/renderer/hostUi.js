@@ -1,7 +1,8 @@
 import P from '../shared/protocol.js';
-import { $, el, icon, toast, showSas, sliderValue } from './ui.js';
+import { $, el, icon, toast, showSas, sliderValue, setSlider, onSlider } from './ui.js';
 import { startHostSession } from './webrtcHost.js';
 import { sounds } from './sounds.js';
+import { voiceOutput } from './voice.js';
 
 const PERM_ICONS = { view_screen: 'visibility', control_input: 'mouse', force_control: 'back_hand', file_manager: 'folder', clipboard: 'content_paste', voice_chat: 'mic', system_audio: 'volume_up', draw: 'draw', pointer: 'ads_click', ghost: 'arrow_selector_tool', screenshot: 'screenshot_monitor' };
 
@@ -44,6 +45,7 @@ export function initHost() {
       grantedNow = g;
       session.setGrant(g);
       renderGrants(g);
+      $('hostVoiceVol').classList.toggle('hidden', !g.voice_chat);
       toast('Права добавлены');
     } catch (err) { toast(err.message); } finally { asking = false; }
   }
@@ -57,11 +59,33 @@ export function initHost() {
   $('btnHostPen').addEventListener('click', () => setTimeout(() => z.pen($('btnHostPen').selected), 0));
 
   // ---- volume of the operator's voice, verification code ----
-  $('hostVoiceVolume').addEventListener('input', () => { $('hostRemoteVoice').volume = sliderValue('hostVoiceVolume') / 100; });
-  $('hostVoiceVolume').addEventListener('change', () => setTimeout(() => { $('hostRemoteVoice').volume = sliderValue('hostVoiceVolume') / 100; }, 0));
+  // The microphone and the operator's voice are switched on the red banner; the main process keeps the
+  // state (also for the next sessions) and sends it here.
+  const voiceOut = voiceOutput($('hostRemoteVoice'));
+  let voice = { micOff: false, spkOff: false, mic: 1, voice: 1 };
+  function applyVoice(v) {
+    if (v && typeof v === 'object') voice = { ...voice, ...v };
+    voiceOut.volume = voice.voice;
+    voiceOut.muted = voice.spkOff;
+    if (session) { session.setMicMuted(voice.micOff); session.setMicGain(voice.mic); }
+  }
+  const showVoice = () => { setSlider('hostVoiceVolume', Math.round(voice.voice * 100)); setSlider('hostMicVolume', Math.round(voice.mic * 100)); };
+  const voiceReady = z.voiceGet().then((v) => { applyVoice(v); showVoice(); }).catch(() => {});
+  z.onVoice((v) => applyVoice({ micOff: v.micOff, spkOff: v.spkOff })); // the volumes belong to the sliders here
+  let voiceSave = 0;
+  const slide = () => {
+    applyVoice({ voice: sliderValue('hostVoiceVolume') / 100, mic: sliderValue('hostMicVolume') / 100 });
+    clearTimeout(voiceSave);
+    voiceSave = setTimeout(() => z.voiceSet({ voice: voice.voice, mic: voice.mic }).catch(() => {}), 300);
+  };
+  onSlider('hostVoiceVolume', slide);
+  onSlider('hostMicVolume', slide);
   $('btnHostSas').addEventListener('click', async () => showSas(await z.sas()));
 
   const states = ['hostIdle', 'hostStarting', 'hostReady', 'hostActive'];
+  const micToast = (state) => (state === 'back'
+    ? toast('Микрофон снова работает', { icon: 'mic', kind: 'ok' })
+    : toast('Микрофон отключился, ждём его', { icon: 'mic_off', kind: 'warn', duration: 8000 }));
   const show = (id) => states.forEach((s) => $(s).classList.toggle('hidden', s !== id));
 
   function log(line) {
@@ -140,19 +164,16 @@ export function initHost() {
 
   // ---------- active session ----------
 
-  z.onActive(({ operatorId, remoteIp, granted, auto, forceControl }) => {
+  z.onActive(async ({ operatorId, remoteIp, granted, auto, forceControl }) => {
+    await voiceReady; // a microphone the user has switched off must be off from the first moment
     clearInterval(countdown);
     $('hostOpId').textContent = operatorId;
     $('hostOpIp').textContent = remoteIp;
     grantedNow = granted;
     renderGrants(granted);
     $('hostVoiceVol').classList.toggle('hidden', !granted.voice_chat);
-    $('hostRemoteVoice').volume = sliderValue('hostVoiceVolume') / 100;
-    $('btnHostMic').classList.toggle('hidden', !granted.voice_chat);
-    $('btnHostMic').selected = false;
-    $('btnHostPeerMic').classList.toggle('hidden', !granted.voice_chat);
-    $('btnHostPeerMic').selected = false;
-    $('hostRemoteVoice').muted = false;
+    showVoice();
+    applyVoice();
     show('hostActive');
     sounds.event('connected');
     if (auto) toast(`Оператор ID ${operatorId} подключился по запомненному разрешению`);
@@ -182,11 +203,11 @@ export function initHost() {
         log('Оператор переподключился, соединяемся заново');
         old.dispose();
         startRtc(grantedNow, Number(offer.gen) || 0, offer);
-        if ($('btnHostMic').selected) session.setMicMuted(true);
       },
-      voiceEl: $('hostRemoteVoice'),
+      voiceEl: voiceOut,
+      voice,
       onLog: log,
-      onMicState: () => {},
+      onMicState: micToast,
       onChat: (text) => { z.chatIncoming(text); sounds.event('message'); },
       onChatFile: (ev) => {
         if (ev.type === 'in-begin') sounds.event('message');
@@ -207,14 +228,4 @@ export function initHost() {
       },
     });
   }
-
-  $('btnHostMic').addEventListener('click', () => setTimeout(() => {
-    if (!session) return;
-    session.setMicMuted($('btnHostMic').selected);
-    toast($('btnHostMic').selected ? 'Ваш микрофон выключен' : 'Ваш микрофон включён');
-  }, 0));
-  $('btnHostPeerMic').addEventListener('click', () => setTimeout(() => {
-    $('hostRemoteVoice').muted = $('btnHostPeerMic').selected;
-    toast($('btnHostPeerMic').selected ? 'Микрофон оператора не слышен' : 'Микрофон оператора снова слышен');
-  }, 0));
 }

@@ -5,7 +5,7 @@
 // sends the person's input back into it (same events the app listens to), so the app logic keeps
 // working with the Material element as before:
 //   m3e-switch            -> XP check box
-//   m3e-segmented-button  -> XP radio buttons
+//   m3e-button-group      -> XP radio buttons
 //   m3e-slider            -> XP track bar (<input type=range>)
 //   m3e-form-field        -> label above + plain field; an m3e-select inside -> native <select>
 //   m3e-linear / circular progress (wavy) -> XP green block bar; m3e-loading-indicator -> hourglass
@@ -13,7 +13,7 @@
 
 const ROOT = document.documentElement;
 const isXp = () => ROOT.classList.contains('style-xp');
-const SEL = 'm3e-switch, m3e-checkbox, m3e-select, m3e-segmented-button, m3e-slider, m3e-form-field, m3e-linear-progress-indicator, m3e-circular-progress-indicator, m3e-loading-indicator';
+const SEL = 'm3e-switch, m3e-checkbox, m3e-select, m3e-button-group, m3e-slider, m3e-form-field, m3e-linear-progress-indicator, m3e-circular-progress-indicator, m3e-loading-indicator';
 
 const twins = new Map(); // original element -> { el, sync(), undo() }
 // our own twins: changes inside them must not wake the observer again (that loop froze the window once)
@@ -48,11 +48,11 @@ function switchTwin(sw) {
   };
 }
 
-function segmentedTwin(group) {
+function groupTwin(group) {
   const wrap = el('span', 'xp-radios', { role: 'radiogroup' });
   let sig = '';
   function build() {
-    const segs = [...group.querySelectorAll('m3e-button-segment')];
+    const segs = [...group.querySelectorAll('m3e-button')];
     const s = segs.map((x) => x.getAttribute('value') + ':' + x.textContent.trim() + ':' + x.classList.contains('hidden')).join('|');
     if (s === sig) return segs;
     sig = s;
@@ -60,7 +60,7 @@ function segmentedTwin(group) {
       const item = el('label', 'xp-radio');
       item.dataset.value = seg.getAttribute('value') || '';
       item.append(el('span', 'dot'), el('span', '', { textContent: seg.textContent.trim() }));
-      item.addEventListener('click', (e) => { e.preventDefault(); if (!seg.checked && !seg.disabled && !group.disabled) seg.click(); });
+      item.addEventListener('click', (e) => { e.preventDefault(); if (!seg.selected && !seg.disabled) seg.click(); });
       return item;
     }));
     return segs;
@@ -73,9 +73,9 @@ function segmentedTwin(group) {
       segs.forEach((seg, i) => {
         const item = wrap.children[i];
         if (!item) return;
-        item.classList.toggle('on', !!seg.checked);
+        item.classList.toggle('on', !!seg.selected);
         item.classList.toggle('hidden', seg.classList.contains('hidden'));
-        item.classList.toggle('dis', !!(seg.disabled || group.disabled));
+        item.classList.toggle('dis', !!seg.disabled);
       });
       mirrorVisibility(group, wrap);
     },
@@ -195,7 +195,7 @@ function make(o) {
   switch (o.tagName) {
     case 'M3E-SWITCH': case 'M3E-CHECKBOX': t = switchTwin(o); break;
     case 'M3E-SELECT': t = lonelySelectTwin(o); break;
-    case 'M3E-SEGMENTED-BUTTON': t = segmentedTwin(o); break;
+    case 'M3E-BUTTON-GROUP': t = groupTwin(o); break;
     case 'M3E-SLIDER': t = sliderTwin(o); break;
     case 'M3E-FORM-FIELD': t = fieldTwin(o); break;
     case 'M3E-LINEAR-PROGRESS-INDICATOR': case 'M3E-CIRCULAR-PROGRESS-INDICATOR': t = progressTwin(o); break;
@@ -231,7 +231,7 @@ function enable() {
     }
     if (touched) syncAll();
   });
-  mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['checked', 'disabled', 'value', 'class', 'hidden', 'indeterminate'] });
+  mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['checked', 'selected', 'disabled', 'value', 'class', 'hidden', 'indeterminate'] });
   timer = setInterval(syncAll, 400);
   // bubble phase on purpose: a twin's own handler must write its value first, then everything syncs
   document.addEventListener('change', syncAll);

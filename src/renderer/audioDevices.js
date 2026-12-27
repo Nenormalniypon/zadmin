@@ -4,6 +4,9 @@
 let prefs = { mic: '', speaker: '', processing: true };
 // every <audio> that plays the other side (system sound and voice, both roles)
 const SINK_IDS = ['remoteSystemAudio', 'remoteVoice', 'hostRemoteVoice'];
+const extraSinks = new Set(); // elements made on the fly (voice above 100 %, voice.js)
+export function addSinkElement(el) { extraSinks.add(el); setSink(el); }
+export function removeSinkElement(el) { extraSinks.delete(el); }
 
 export async function loadAudioPrefs() {
   try { prefs = { ...prefs, ...(await window.zadmin.app.audioGet()) }; } catch { /* defaults */ }
@@ -17,6 +20,7 @@ export async function saveAudioPrefs(next) {
   prefs = { mic: String(next.mic || ''), speaker: String(next.speaker || ''), processing: next.processing !== false };
   try { await window.zadmin.app.audioSet(prefs); } catch { /* keep it for this run */ }
   applySinks();
+  window.dispatchEvent(new CustomEvent('zadmin:audio-prefs')); // a running session switches its microphone
 }
 
 /** `raw`: no echo cancellation / noise suppression / AGC (some USB mics go silent with them in Chromium) */
@@ -50,6 +54,7 @@ export async function setSink(el, id = prefs.speaker) {
 
 export function applySinks() {
   for (const id of SINK_IDS) setSink(document.getElementById(id));
+  for (const el of extraSinks) setSink(el);
 }
 
 /** [{ deviceId, label }] for 'audioinput' / 'audiooutput'; the default entries come first. */

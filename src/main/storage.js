@@ -101,7 +101,7 @@ function createStorage({ handleMain, settings, isSessionActive }) {
   });
 
   handleMain('storage:delete-cloudflared', async () => {
-    if (isSessionActive()) throw new Error('cloudflared сейчас используется, сначала остановите сессию');
+    if (isSessionActive()) throw new Error('cloudflared сейчас используется, сначала остановите сеанс');
     const cf = cloudflaredPath();
     if (!(await exists(cf))) return { deleted: false };
     await fs.rm(cf, { force: true });

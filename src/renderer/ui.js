@@ -51,16 +51,36 @@ export function showSas(list, { confirm = false } = {}) {
 /** Value of an m3e-slider with one thumb. */
 export const sliderValue = (id) => Number(document.getElementById(id).querySelector('m3e-slider-thumb').value);
 
-/** Selected value of an m3e-segmented-button (reads the property, not the attribute). */
-export const segValue = (seg) => { const s = [...seg.querySelectorAll('m3e-button-segment')].find((x) => x.checked); return s ? s.value : null; };
+/** Sets a slider and the per cent next to it. */
+export function setSlider(id, value) {
+  document.getElementById(id).querySelector('m3e-slider-thumb').value = value;
+  showPct(id);
+}
+export function showPct(id) {
+  const p = document.querySelector(`.vol-pct[data-for="${id}"]`);
+  if (p) p.textContent = `${Math.round(sliderValue(id))} %`;
+}
+/** fn on every move of the slider and once more when it is let go (m3e updates the value after 'change'). */
+export function onSlider(id, fn) {
+  const run = () => { showPct(id); fn(); };
+  document.getElementById(id).addEventListener('input', run);
+  document.getElementById(id).addEventListener('change', () => setTimeout(run, 0));
+}
 
-/**
- * m3e fires 'change' before the segments update their state, so reading right away
- * gives the PREVIOUS value. Wait a tick, then report the new one.
- */
+// ---- a choice of one: an m3e-button-group of toggle buttons (button.value, button.selected) ----
+const segButtons = (seg) => [...seg.querySelectorAll('m3e-button')];
+/** Value of the chosen button. */
+export const segValue = (seg) => { const b = segButtons(seg).find((x) => x.selected); return b ? b.value : null; };
+export function setSeg(seg, value) { for (const b of segButtons(seg)) b.selected = b.value === String(value); }
+/** cb(value) after another button was chosen (the group switches the old one off during 'change'). */
 export function onSegChange(seg, cb) {
   seg.addEventListener('change', () => setTimeout(() => { const v = segValue(seg); if (v != null) cb(v); }, 0));
 }
+// a click on the chosen button would switch it off and leave nothing chosen
+document.addEventListener('beforeinput', (e) => {
+  const b = e.target;
+  if (b instanceof Element && b.matches('m3e-button-group > m3e-button[toggle]') && b.selected) e.preventDefault();
+}, true);
 
 export const icon = (name, props = {}) => el('m3e-icon', { name, ...props });
 

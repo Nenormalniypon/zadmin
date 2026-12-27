@@ -156,13 +156,14 @@ class SignalingServer {
     this.onLog(`${why} (${ws.remoteIp}), попытка ${this.failedAttempts}/${MAX_FAILED_ATTEMPTS}`);
     if (this.failedAttempts >= MAX_FAILED_ATTEMPTS) {
       this.invalidated = true;
-      this.onLog('Слишком много неверных попыток, сессия закрыта');
+      this.onLog('Слишком много неверных попыток, сеанс закрыт');
       setImmediate(() => this.onInvalidated());
     }
   }
 
   handleJoin(ws, msg) {
     ws.state = 'joining';
+    // the words stay as they are: operators up to 0.9.2 know by them that trying again is useless (operatorClient.js shows «Сеанс…»)
     if (this.invalidated) return this.reject(ws, 'Сессия больше недействительна. Попросите новую ссылку.');
     const resuming = !!this.resumeId;
     if (!resuming && (this.used || this.operatorSocket)) return this.reject(ws, 'Эта ссылка уже использована. Попросите новую.');

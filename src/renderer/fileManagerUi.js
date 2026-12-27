@@ -1,3 +1,4 @@
+import P from '../shared/protocol.js';
 import { $, el, icon, ask, toast, fmtBytes, fmtDate } from './ui.js';
 import { cleanError } from './fmProtocol.js';
 
@@ -252,7 +253,7 @@ class Pane {
     const s = this.selected();
     if (!s.length || this.path == null) return;
     if (!this.side.remote) {
-      const yes = await ask({ title: 'Удалить в корзину?', text: s.length === 1 ? s[0].name : `${s.length} объектов`, ok: 'Удалить', danger: true });
+      const yes = await ask({ title: 'Удалить в корзину?', text: s.length === 1 ? s[0].name : P.plural(s.length, 'объект', 'объекта', 'объектов'), ok: 'Удалить', danger: true });
       if (!yes) return;
     }
     try {
@@ -396,7 +397,7 @@ export function createFileManager() {
 
   return {
     open(filesRpc) {
-      if (!filesRpc) return toast('Хост не разрешил менеджер файлов');
+      if (!filesRpc) return toast('Пользователь не разрешил менеджер файлов');
       if (!local) {
         local = new Pane($('fmLocal'), 'Мой компьютер', makeSide('local', (op, args) => window.zadmin.op.fs(op, args)), fm);
         remote = new Pane($('fmRemote'), 'Удалённый ПК', makeSide('remote', (op, args, bytes) => filesRpc.call(op, args, bytes)), fm);

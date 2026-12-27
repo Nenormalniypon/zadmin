@@ -364,7 +364,7 @@ const O = {
 
 // ---- every Material icon the app uses -> [base, arg?] (+ badge) ----
 const MAP = {
-  computer: 'monitor', desktop_windows: 'monitor', devices: 'monitor', settings_remote: ['monitor', null, 'remote'], screen_share: ['monitor', null, 'arrow'],
+  computer: 'monitor', monitor: 'monitor', desktop_windows: 'monitor', devices: 'monitor', settings_remote: ['monitor', null, 'remote'], screen_share: ['monitor', null, 'arrow'],
   cast_connected: ['monitor', null, 'remote'], desktop_access_disabled: ['monitor', null, 'no'], monitor_heart: ['monitor', null, 'heart'],
   window: 'window', web_asset: 'window', select_window: 'window', filter_none: 'copy', crop_square: 'square', open_in_new: ['window', null, 'arrow'],
   picture_in_picture_alt: 'pip', fullscreen: 'fullscreen', open_in_full: 'fullscreen', zoom_out_map: 'fullscreen', fullscreen_exit: 'pip', close_fullscreen: 'pip', resize: 'fullscreen', expand: 'arrowsUpDown',

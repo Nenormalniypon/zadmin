@@ -32,3 +32,9 @@ button:active { transform: scale(.95); }
 .chip-btn .badge { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #fff; color: #b3261e; font-size: 11px; display: inline-grid; place-items: center; box-sizing: border-box; }
 .chip-btn.ping { animation: ping 1.2s ease-in-out infinite; }
 @keyframes ping { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 255, 255, .5); } 50% { box-shadow: 0 0 0 6px rgba(255, 255, 255, 0); } }
+/* my microphone, the operator's voice: white and crossed out = off */
+.round { width: 34px; height: 34px; padding: 0; border-radius: 50%; display: grid; place-items: center; flex: none; background: rgba(255, 255, 255, .16); color: #fff; }
+.round:hover { background: rgba(255, 255, 255, .28); }
+.round .slash { display: none; }
+.round.off { background: #fff; color: #b3261e; }
+.round.off .slash { display: inline; }

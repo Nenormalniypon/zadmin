@@ -17,7 +17,7 @@ const GROUPS = [
   ] },
   { g: 'view', title: 'Вид', items: [
     { ids: ['tb4'], label: 'Звук удалённого ПК' },
-    { ids: ['tb5', 'tb5menu'], label: 'Показ экрана и выбор монитора' },
+    { ids: ['tb5', 'tbMonitor'], label: 'Показ экрана и выбор монитора' },
     { ids: ['tb6'], label: 'Полный экран' },
     { ids: ['tbSys'], label: 'Сведения о ПК' },
     { ids: ['tbKeys'], label: 'Сочетания клавиш' },

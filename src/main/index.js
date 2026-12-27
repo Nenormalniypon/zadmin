@@ -2,6 +2,7 @@
 
 const { app, BrowserWindow, ipcMain, Menu, nativeImage, session, systemPreferences, shell, dialog, clipboard } = require('electron');
 const { createTray } = require('./tray');
+const { setWindowIcon } = require('./taskbar');
 const { execFile } = require('child_process');
 const path = require('path');
 const fs = require('fs');
@@ -51,87 +52,10 @@ process.on('uncaughtException', (err) => {
   if (Date.now() - lastErrorBox < 60000) return; // one box a minute at most
   lastErrorBox = Date.now();
   try {
-    dialog.showErrorBox('Z Admin: ошибка', `${text.split('\n').slice(0, 6).join('\n')}\n\nПолный текст записан в журнал: %APPDATA%\\z-admin\\zadmin.log (⚙ → Хранилище → «Показать журнал»).`);
+    dialog.showErrorBox('Z Admin: ошибка', `${text.split('\n').slice(0, 6).join('\n')}\n\nПолный текст записан в журнал: %APPDATA%\\z-admin\\zadmin.log (⚙ → Хранилище → «Показать»).`);
   } catch { /* app not ready for a dialog */ }
 });
 process.on('unhandledRejection', (err) => { logCrash('main, promise', err); });
-// The taskbar button ignores WM_SETICON (win.setIcon) and keeps the exe icon.
-// It does follow the window's relaunch icon property, so the themed logo is
-// written as an .ico (PNG entries) and handed over via setAppDetails. A new
-// file name per colour set, otherwise Windows keeps the cached old icon.
-function pngIco(img) {
-  const sizes = [16, 20, 24, 32, 40, 48, 64, 256];
-  const pngs = sizes.map((s) => img.resize({ width: s, height: s, quality: 'best' }).toPNG());
-  const head = Buffer.alloc(6 + 16 * sizes.length);
-  head.writeUInt16LE(1, 2);
-  head.writeUInt16LE(sizes.length, 4);
-  let off = head.length;
-  sizes.forEach((s, i) => {
-    const e = 6 + 16 * i;
-    head[e] = s >= 256 ? 0 : s;
-    head[e + 1] = s >= 256 ? 0 : s;
-    head.writeUInt16LE(1, e + 4);
-    head.writeUInt16LE(32, e + 6);
-    head.writeUInt32LE(pngs[i].length, e + 8);
-    head.writeUInt32LE(off, e + 12);
-    off += pngs[i].length;
-  });
-  return Buffer.concat([head, ...pngs]);
-}
-let lastIcon = null; // { key, ico, win }
-let iconKick = 0;
-function writeTaskbarIcon(win, key, ico, n) {
-  const dir = path.join(app.getPath('userData'), 'icons');
-  fs.mkdirSync(dir, { recursive: true });
-  const file = path.join(dir, `taskbar-${key}${n ? '-' + n : ''}.ico`);
-  if (!fs.existsSync(file)) fs.writeFileSync(file, ico);
-  win.setAppDetails({
-    // Explorer remembers a taskbar button's icon per app ID until it restarts and never reads a new
-    // file for that ID again, so every colour set gets its own ID (same colours: same ID, same icon)
-    appId: `dev.zkito.zadmin.${key}`,
-    appIconPath: file,
-    appIconIndex: 0,
-    relaunchCommand: `"${process.execPath}"`,
-    relaunchDisplayName: 'Z Admin',
-  });
-  // Old icons are NOT deleted right away: Windows remembers the taskbar group's icon by its path,
-  // and once that file was gone the next start showed a blank page instead of the logo.
-  // Only the 10 newest are kept.
-  try { fs.utimesSync(file, new Date(), new Date()); } catch { /* ignore */ }
-  const old = fs.readdirSync(dir)
-    .filter((name) => /^taskbar-[0-9a-f]+(-\d+)?\.ico$/.test(name))
-    .map((name) => ({ name, t: fs.statSync(path.join(dir, name)).mtimeMs }))
-    .sort((a, b) => b.t - a.t)
-    .slice(10);
-  for (const { name } of old) {
-    try { fs.unlinkSync(path.join(dir, name)); } catch { /* still in use */ }
-  }
-}
-function setTaskbarIcon(win, img) {
-  if (process.platform !== 'win32') return;
-  try {
-    const ico = pngIco(img);
-    const key = require('crypto').createHash('sha1').update(ico).digest('hex').slice(0, 12);
-    if (lastIcon && lastIcon.key === key && lastIcon.win === win) return;
-    const first = !lastIcon;
-    writeTaskbarIcon(win, key, ico, 0);
-    lastIcon = { key, ico, win };
-    // the colours changed while the window is open: Windows doesn't read the icon of an existing
-    // taskbar button again, so the button is taken off the taskbar and put back (it reads it then)
-    if (!first && win.isVisible()) {
-      win.setSkipTaskbar(true);
-      setTimeout(() => { if (!win.isDestroyed()) win.setSkipTaskbar(false); }, 60);
-    }
-    // first start: the taskbar button may still be settling (window shown late, launcher just finished),
-    // so the icon is handed over once more a bit later under a new file name
-    if (first) setTimeout(() => kickTaskbarIcon(win), 2500);
-  } catch (err) { appLog('taskbar icon: ' + (err && err.message)); }
-}
-// the same icon again under a new file name: Windows caches icons by path and may skip a repeated one
-function kickTaskbarIcon(win) {
-  if (process.platform !== 'win32' || !lastIcon || !win || win.isDestroyed()) return;
-  try { writeTaskbarIcon(win, lastIcon.key, lastIcon.ico, ++iconKick); } catch (err) { appLog('taskbar icon: ' + (err && err.message)); }
-}
 // ⚙ "Проверить микрофон":the mic is allowed only while the user runs that test
 let micTestUntil = 0;
 function main() {
@@ -152,7 +76,7 @@ function main() {
         if (ch === 'host:active') tray.setStatus(`идёт сеанс с ID ${data.operatorId}`);
         if (ch === 'host:ended') tray.setStatus('');
       }
-      if (ch === 'host:notice') appLog('[хост] ' + String(data).slice(0, 2000));
+      if (ch === 'host:notice') appLog('[пользователь] ' + String(data).slice(0, 2000));
       if (ch === 'host:ended' || ch === 'op:ended') appLog(`[${ch}] ${data || ''}`);
       if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(ch, data);
     },
@@ -286,7 +210,7 @@ function main() {
 
     ipcMain.handle('banner:end', (evt) => {
       if (!host.isBannerSender(evt.sender)) throw new Error('forbidden');
-      host.stop('Сессия завершена кнопкой на баннере');
+      host.stop('Сеанс завершён кнопкой на баннере');
       return true;
     });
     ipcMain.handle('banner:chat', (evt) => {
@@ -297,6 +221,11 @@ function main() {
     ipcMain.handle('banner:pen', (evt) => {
       if (!host.isBannerSender(evt.sender)) throw new Error('forbidden');
       return host.togglePen();
+    });
+    ipcMain.handle('banner:voice', (evt, what) => {
+      if (!host.isBannerSender(evt.sender)) throw new Error('forbidden');
+      if (what === 'mic' || what === 'speaker') host.bannerVoice(what);
+      return true;
     });
     ipcMain.handle('banner:collapse', (evt, collapsed) => {
       if (!host.isBannerSender(evt.sender)) throw new Error('forbidden');
@@ -312,7 +241,7 @@ function main() {
       iconPath: TRAY_ICON,
       showWindow: () => ui.focus(),
       isHostBusy: () => host.isBusy(),
-      endHostSession: () => host.stop('Сессия завершена из трея'),
+      endHostSession: () => host.stop('Сеанс завершён из трея'),
       quit: () => { quitting = true; app.quit(); },
       popups,
       getId: () => identity.id,
@@ -355,6 +284,9 @@ function main() {
       const msg = String(e.message || '');
       if (/^\[(operator|host|rtc)\]/.test(msg) || e.level === 'error') appLog(msg.slice(0, 2000));
     });
+    // the logo in the last colours right away, the page hands over the current one a moment later
+    const lastLogo = nativeImage.createFromPath(path.join(app.getPath('userData'), 'launcher-logo.png'));
+    setWindowIcon(mainWindow, lastLogo.isEmpty() ? nativeImage.createFromPath(ICON) : lastLogo, appLog);
     mainWindow.loadURL(INDEX_URL);
     // closing the window hides it to the tray (setting, on by default); "Выход" in the tray quits
     mainWindow.on('close', (e) => {
@@ -369,7 +301,6 @@ function main() {
     mainWindow.on('show', () => {
       if (!mainWindow || mainWindow.isDestroyed()) return;
       mainWindow.webContents.send('app:win-anim', 'in');
-      kickTaskbarIcon(mainWindow); // back from the tray: a new taskbar button, give it the themed icon again
     });
     mainWindow.on('closed', () => { mainWindow = null; });
     const winState = () => {
@@ -593,8 +524,7 @@ function main() {
       const { width, height } = img.getSize();
       if (img.isEmpty() || width > 512 || height > 512) return false;
       if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.setIcon(img);
-        setTaskbarIcon(mainWindow, img);
+        setWindowIcon(mainWindow, img, appLog);
       }
       if (tray) tray.setImage(img);
       writeIfChanged(path.join(app.getPath('userData'), 'launcher-logo.png'), img.toPNG());
@@ -632,7 +562,7 @@ function main() {
       } finally { tunnelJob = null; }
     });
     handleMain('tunnels:remove', async (id) => {
-      if (hostBusy()) throw new Error('Сначала остановите сессию');
+      if (hostBusy()) throw new Error('Сначала остановите сеанс');
       await tunnelTools.remove(String(id));
       appLog(`туннель ${id}: удалён`);
       return tunnelTools.status();
@@ -640,7 +570,7 @@ function main() {
     // Steam tunnel: start Steam networking early, so the certificate and Valve's keys are ready by the time someone connects
     function warmSteam() {
       setTimeout(() => {
-        try { const s = require('./steamNet'); s.ensure(); s.ready().catch(() => {}); } catch (err) { appLog('[steam] ' + err.message); }
+        try { const s = require('./steamNet'); s.keepAlive(); s.ensure(); s.ready().catch(() => {}); } catch (err) { appLog('[steam] ' + err.message); }
       }, 0);
     }
     const steamNet = require('./steamNet');
@@ -663,7 +593,7 @@ function main() {
       const me = steamNet.ensure();
       const { parseLink } = require('./operatorClient');
       const m = parseLink(link);
-      if (!m || m[0] !== 'steam' || m[1] !== me.steamId) throw new Error('Сначала запустите сессию через туннель Steam');
+      if (!m || m[0] !== 'steam' || m[1] !== me.steamId) throw new Error('Сначала запустите сеанс через туннель Steam');
     };
     handleMain('steam:invite', steamCall(({ friend, link, password } = {}) => {
       ownSteamLink(link);
@@ -838,8 +768,8 @@ function main() {
       }
       const v = p.volumes;
       if (v && typeof v === 'object') {
-        const n = (x) => (Number.isFinite(Number(x)) ? Math.min(1, Math.max(0, Number(x))) : 1);
-        clean.volumes = { system: n(v.system), voice: n(v.voice) };
+        const n = (x, max) => (Number.isFinite(Number(x)) && x !== null ? Math.min(max, Math.max(0, Number(x))) : 1);
+        clean.volumes = { system: n(v.system, 1), voice: n(v.voice, 2), mic: n(v.mic, 2) };
       }
       settings.set('screenPrefs', clean);
       return true;

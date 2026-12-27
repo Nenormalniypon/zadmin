@@ -51,7 +51,7 @@ function createTray({ iconPath, showWindow, isHostBusy, endHostSession, quit, po
     hintOnce() {
       if (hintShown) return;
       hintShown = true;
-      notify({ title: 'Z Admin свёрнут в трей', body: 'Программа продолжает работать. Открыть её можно значком в трее.' });
+      notify({ title: 'Z Admin свёрнут в трей', body: 'Открыть можно значком в трее.' });
     },
     destroy() { if (!tray.isDestroyed()) tray.destroy(); },
   };
